@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="Screenbox.Pages.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -229,9 +229,9 @@
                     x:Name="WelcomePanelIcon"
                     Width="128"
                     Height="128"
+                    AutomationProperties.AccessibilityView="Raw"
                     RadiusX="26"
-                    RadiusY="26"
-                    AutomationProperties.AccessibilityView="Raw">
+                    RadiusY="26">
                     <Rectangle.Fill>
                         <ImageBrush ImageSource="ms-appx:///Assets/WelcomeAvatar.png" Stretch="UniformToFill" />
                     </Rectangle.Fill>

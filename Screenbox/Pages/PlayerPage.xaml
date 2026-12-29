@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="Screenbox.Pages.PlayerPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -372,9 +372,9 @@
                 TextWrapping="Wrap" />
             <Button
                 x:Name="LyricsHintLoadButton"
+                Padding="16,8"
                 HorizontalAlignment="Center"
-                Command="{x:Bind ViewModel.PickLyricsFileCommand}"
-                Padding="16,8">
+                Command="{x:Bind ViewModel.PickLyricsFileCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon
                         FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
@@ -688,35 +688,35 @@
 
                     <Button
                         x:Name="LivelyOptionsButton"
-                    Grid.Column="4"
-                    Width="44"
-                    Height="44"
-                    Margin="{StaticResource PlayerTitleBarButtonMargin}"
-                    Padding="0"
-                    AutomationProperties.Name="{x:Bind strings:Resources.VisualizerOptionsToolTip}"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind strings:Resources.VisualizerOptionsToolTip}">
-                    <FontIcon
-                        x:Name="LivelyOptionsButtonIcon"
-                        FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
-                        FontSize="20"
-                        Glyph="{StaticResource MusicVisualizerGlyph}" />
-                    <Button.Flyout>
-                        <Flyout>
-                            <Flyout.FlyoutPresenterStyle>
-                                <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
-                                    <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorBaseBrush}" />
-                                    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
-                                    <Setter Property="Padding" Value="0,0,0,0" />
-                                </Style>
-                            </Flyout.FlyoutPresenterStyle>
-                            <controls:LivelyWallpaperSelector
-                                MaxWidth="288"
-                                Padding="16,4,16,17"
-                                HeaderVisibility="Visible" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+                        Grid.Column="4"
+                        Width="44"
+                        Height="44"
+                        Margin="{StaticResource PlayerTitleBarButtonMargin}"
+                        Padding="0"
+                        AutomationProperties.Name="{x:Bind strings:Resources.VisualizerOptionsToolTip}"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind strings:Resources.VisualizerOptionsToolTip}">
+                        <FontIcon
+                            x:Name="LivelyOptionsButtonIcon"
+                            FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                            FontSize="20"
+                            Glyph="{StaticResource MusicVisualizerGlyph}" />
+                        <Button.Flyout>
+                            <Flyout>
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+                                        <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorBaseBrush}" />
+                                        <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                                        <Setter Property="Padding" Value="0,0,0,0" />
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                                <controls:LivelyWallpaperSelector
+                                    MaxWidth="288"
+                                    Padding="16,4,16,17"
+                                    HeaderVisibility="Visible" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </sbuc:TitleBar.Footer>
         </sbuc:TitleBar>

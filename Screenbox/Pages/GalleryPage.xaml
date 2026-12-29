@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="Screenbox.Pages.GalleryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -88,7 +88,10 @@
                     Tag="folders" />
             </muxc:NavigationView.MenuItems>
             <muxc:NavigationView.PaneFooter>
-                <StackPanel Margin="{StaticResource ContentPagePadding}" Orientation="Horizontal" Spacing="8">
+                <StackPanel
+                    Margin="{StaticResource ContentPagePadding}"
+                    Orientation="Horizontal"
+                    Spacing="8">
                     <AutoSuggestBox
                         x:Name="GallerySearchBox"
                         MinWidth="200"
@@ -105,12 +108,36 @@
                         ToolTipService.ToolTip="{x:Bind strings:Resources.GallerySort}">
                         <Button.Flyout>
                             <MenuFlyout Opening="SortMenu_Opening">
-                                <ToggleMenuFlyoutItem x:Name="SortNewestItem" Text="{x:Bind strings:Resources.GallerySortDateNewest}" Click="SortMenuItem_Click" Tag="DateCreatedDescending" />
-                                <ToggleMenuFlyoutItem x:Name="SortOldestItem" Text="{x:Bind strings:Resources.GallerySortDateOldest}" Click="SortMenuItem_Click" Tag="DateCreatedAscending" />
-                                <ToggleMenuFlyoutItem x:Name="SortNameAscItem" Text="{x:Bind strings:Resources.GallerySortNameAsc}" Click="SortMenuItem_Click" Tag="NameAscending" />
-                                <ToggleMenuFlyoutItem x:Name="SortNameDescItem" Text="{x:Bind strings:Resources.GallerySortNameDesc}" Click="SortMenuItem_Click" Tag="NameDescending" />
-                                <ToggleMenuFlyoutItem x:Name="SortSizeDescItem" Text="{x:Bind strings:Resources.GallerySortSizeDesc}" Click="SortMenuItem_Click" Tag="SizeDescending" />
-                                <ToggleMenuFlyoutItem x:Name="SortTypeItem" Text="{x:Bind strings:Resources.GallerySortType}" Click="SortMenuItem_Click" Tag="TypeAscending" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortNewestItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="DateCreatedDescending"
+                                    Text="{x:Bind strings:Resources.GallerySortDateNewest}" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortOldestItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="DateCreatedAscending"
+                                    Text="{x:Bind strings:Resources.GallerySortDateOldest}" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortNameAscItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="NameAscending"
+                                    Text="{x:Bind strings:Resources.GallerySortNameAsc}" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortNameDescItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="NameDescending"
+                                    Text="{x:Bind strings:Resources.GallerySortNameDesc}" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortSizeDescItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="SizeDescending"
+                                    Text="{x:Bind strings:Resources.GallerySortSizeDesc}" />
+                                <ToggleMenuFlyoutItem
+                                    x:Name="SortTypeItem"
+                                    Click="SortMenuItem_Click"
+                                    Tag="TypeAscending"
+                                    Text="{x:Bind strings:Resources.GallerySortType}" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -164,9 +191,7 @@
                         VerticalAlignment="Center"
                         Style="{StaticResource SubtitleTextBlockStyle}"
                         Text="{x:Bind ViewModel.ActiveFolderName, Mode=OneWay}" />
-                    <Button
-                        Content="{x:Bind strings:Resources.GalleryAllPhotos}"
-                        Command="{x:Bind ViewModel.ShowAllPhotosCommand}" />
+                    <Button Command="{x:Bind ViewModel.ShowAllPhotosCommand}" Content="{x:Bind strings:Resources.GalleryAllPhotos}" />
                 </StackPanel>
 
                 <GridView
@@ -175,9 +200,9 @@
                     Margin="{StaticResource TopLargeMargin}"
                     Padding="{StaticResource MediaContentPagePadding}"
                     ui:ScrollViewerExtensions.VerticalScrollBarMargin="{x:Bind Common.ScrollBarMargin, Mode=OneWay}"
+                    ContainerContentChanging="AllPhotosGridView_ContainerContentChanging"
                     IsItemClickEnabled="True"
                     ItemClick="AllPhotosGridView_ItemClick"
-                    ContainerContentChanging="AllPhotosGridView_ContainerContentChanging"
                     ItemContainerStyle="{StaticResource GridViewItemMediaCardStyle}"
                     ItemTemplate="{StaticResource GalleryPhotoItemTemplate}"
                     ItemsSource="{x:Bind ViewModel.Images}"
