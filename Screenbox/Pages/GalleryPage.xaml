@@ -1,0 +1,319 @@
+<Page
+    x:Class="Screenbox.Pages.GalleryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:behaviors="using:Screenbox.Behaviors"
+    xmlns:controls="using:Screenbox.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Screenbox.Helpers"
+    xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:Screenbox.Core.Models"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
+    xmlns:sbuc="using:Screenbox.UI.Controls"
+    xmlns:strings="using:Screenbox.Strings"
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:viewModels="using:Screenbox.Core.ViewModels"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <DataTemplate x:Key="GalleryPhotoItemTemplate" x:DataType="viewModels:GalleryImageViewModel">
+                <controls:CommonGridViewItem
+                    Title="{x:Bind DisplayName}"
+                    Width="{StaticResource CommonGridViewItemWidth}"
+                    AutomationProperties.Name="{x:Bind helpers:ItemLabelHelper.FormatAccessibleName(Name, SizeText), Mode=OneWay}"
+                    Caption="{x:Bind Dimensions, Mode=OneWay}"
+                    ThumbnailHeight="{StaticResource CommonGridViewItemThumbnailHeight}"
+                    ThumbnailSource="{x:Bind Thumbnail, Mode=OneWay}">
+                    <controls:CommonGridViewItem.PlaceholderIconSource>
+                        <FontIconSource FontSize="{StaticResource GridItemPlaceholderIconFontSize}" Glyph="&#xE91B;" />
+                    </controls:CommonGridViewItem.PlaceholderIconSource>
+                </controls:CommonGridViewItem>
+            </DataTemplate>
+
+            <DataTemplate x:Key="GalleryFolderItemTemplate" x:DataType="models:GalleryFolder">
+                <controls:CommonGridViewItem
+                    Title="{x:Bind Name}"
+                    Width="{StaticResource CommonGridViewItemWidth}"
+                    AutomationProperties.Name="{x:Bind Name}"
+                    Caption="{x:Bind CountText}"
+                    ThumbnailHeight="{StaticResource CommonGridViewItemThumbnailHeight}">
+                    <controls:CommonGridViewItem.PlaceholderIconSource>
+                        <FontIconSource FontSize="{StaticResource GridItemPlaceholderIconFontSize}" Glyph="&#xE8B7;" />
+                    </controls:CommonGridViewItem.PlaceholderIconSource>
+                </controls:CommonGridViewItem>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <interactivity:Interaction.Behaviors>
+        <behaviors:AutoFocusBehavior />
+    </interactivity:Interaction.Behaviors>
+
+    <Grid>
+        <muxc:NavigationView
+            x:Name="LibraryNavView"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Top"
+            SelectionChanged="LibraryNavView_OnSelectionChanged">
+            <muxc:NavigationView.Resources>
+                <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="SystemControlTransparentBrush" />
+                <Thickness x:Key="TopNavigationViewContentGridBorderThickness">0,0,0,0</Thickness>
+                <Thickness x:Key="TopNavigationViewTopNavGridMargin">0,0</Thickness>
+                <x:Double x:Key="TopNavigationViewPaneCustomContentMinWidth">0</x:Double>
+            </muxc:NavigationView.Resources>
+            <muxc:NavigationView.PaneHeader>
+                <TextBlock
+                    x:Name="HeaderNavView"
+                    Margin="56,0,16,0"
+                    Style="{StaticResource TitleMediumTextBlockStyle}"
+                    Text="{x:Bind strings:Resources.GalleryLibrary}" />
+            </muxc:NavigationView.PaneHeader>
+            <muxc:NavigationView.MenuItems>
+                <muxc:NavigationViewItem
+                    x:Name="AllPhotosMenuItem"
+                    AccessKey="{x:Bind strings:KeyboardResources.TopNavigationItemAllPhotosKey}"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Content="{x:Bind strings:Resources.GalleryAllPhotos}"
+                    FontSize="{StaticResource TopNavigationViewItemFontSize}"
+                    Tag="all" />
+                <muxc:NavigationViewItem
+                    x:Name="FoldersMenuItem"
+                    AccessKey="{x:Bind strings:KeyboardResources.TopNavigationItemFoldersKey}"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Content="{x:Bind strings:Resources.GalleryFolders}"
+                    FontSize="{StaticResource TopNavigationViewItemFontSize}"
+                    Tag="folders" />
+            </muxc:NavigationView.MenuItems>
+            <muxc:NavigationView.PaneFooter>
+                <StackPanel Margin="{StaticResource ContentPagePadding}" Orientation="Horizontal" Spacing="8">
+                    <AutoSuggestBox
+                        x:Name="GallerySearchBox"
+                        MinWidth="200"
+                        AccessKey="{x:Bind strings:KeyboardResources.NavigationPaneAutoSuggestButtonKey}"
+                        AutomationProperties.Name="{x:Bind strings:Resources.GallerySearchPlaceholder}"
+                        PlaceholderText="{x:Bind strings:Resources.GallerySearchPlaceholder}"
+                        QueryIcon="Find"
+                        Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button
+                        x:Name="SortButton"
+                        AccessKey="{x:Bind strings:KeyboardResources.CommandSortByKey}"
+                        AutomationProperties.Name="{x:Bind strings:Resources.GallerySort}"
+                        Content="{x:Bind strings:Resources.GallerySort}"
+                        ToolTipService.ToolTip="{x:Bind strings:Resources.GallerySort}">
+                        <Button.Flyout>
+                            <MenuFlyout Opening="SortMenu_Opening">
+                                <ToggleMenuFlyoutItem x:Name="SortNewestItem" Text="{x:Bind strings:Resources.GallerySortDateNewest}" Click="SortMenuItem_Click" Tag="DateCreatedDescending" />
+                                <ToggleMenuFlyoutItem x:Name="SortOldestItem" Text="{x:Bind strings:Resources.GallerySortDateOldest}" Click="SortMenuItem_Click" Tag="DateCreatedAscending" />
+                                <ToggleMenuFlyoutItem x:Name="SortNameAscItem" Text="{x:Bind strings:Resources.GallerySortNameAsc}" Click="SortMenuItem_Click" Tag="NameAscending" />
+                                <ToggleMenuFlyoutItem x:Name="SortNameDescItem" Text="{x:Bind strings:Resources.GallerySortNameDesc}" Click="SortMenuItem_Click" Tag="NameDescending" />
+                                <ToggleMenuFlyoutItem x:Name="SortSizeDescItem" Text="{x:Bind strings:Resources.GallerySortSizeDesc}" Click="SortMenuItem_Click" Tag="SizeDescending" />
+                                <ToggleMenuFlyoutItem x:Name="SortTypeItem" Text="{x:Bind strings:Resources.GallerySortType}" Click="SortMenuItem_Click" Tag="TypeAscending" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button
+                        x:Name="RefreshButton"
+                        AccessKey="{x:Bind strings:KeyboardResources.CommandRefreshGalleryKey}"
+                        AutomationProperties.Name="{x:Bind strings:Resources.GalleryRefresh}"
+                        Command="{x:Bind ViewModel.RefreshCommand}"
+                        ToolTipService.ToolTip="{x:Bind strings:Resources.GalleryRefresh}">
+                        <FontIcon Glyph="&#xE72C;" />
+                    </Button>
+                    <Button
+                        x:Name="AddFolderButton"
+                        AccessKey="{x:Bind strings:KeyboardResources.CommandAddFolderKey}"
+                        AutomationProperties.Name="{x:Bind strings:Resources.AddFolder}"
+                        Command="{x:Bind ViewModel.AddFolderCommand}"
+                        ToolTipService.ToolTip="{x:Bind strings:Resources.GalleryAddFolderToolTip}"
+                        Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}">
+                        <StackPanel Orientation="Horizontal">
+                            <FontIcon Margin="{StaticResource IconButtonStandardIconMargin}" Glyph="&#xE8F4;" />
+                            <TextBlock Margin="8,0,0,0" Text="{x:Bind strings:Resources.AddFolder}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </muxc:NavigationView.PaneFooter>
+            <interactivity:Interaction.Behaviors>
+                <behaviors:GamepadXYNavigationBehavior />
+            </interactivity:Interaction.Behaviors>
+
+            <Grid Margin="{StaticResource TopMediumMargin}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <muxc:ProgressBar
+                    x:Name="LoadingBar"
+                    VerticalAlignment="Top"
+                    IsIndeterminate="True"
+                    Visibility="Collapsed" />
+
+                <StackPanel
+                    x:Name="FolderFilterBar"
+                    Grid.Row="0"
+                    Margin="{StaticResource ContentPagePadding}"
+                    Orientation="Horizontal"
+                    Spacing="12"
+                    Visibility="Collapsed">
+                    <FontIcon Glyph="&#xE8B7;" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SubtitleTextBlockStyle}"
+                        Text="{x:Bind ViewModel.ActiveFolderName, Mode=OneWay}" />
+                    <Button
+                        Content="{x:Bind strings:Resources.GalleryAllPhotos}"
+                        Command="{x:Bind ViewModel.ShowAllPhotosCommand}" />
+                </StackPanel>
+
+                <GridView
+                    x:Name="AllPhotosGridView"
+                    Grid.Row="1"
+                    Margin="{StaticResource TopLargeMargin}"
+                    Padding="{StaticResource MediaContentPagePadding}"
+                    ui:ScrollViewerExtensions.VerticalScrollBarMargin="{x:Bind Common.ScrollBarMargin, Mode=OneWay}"
+                    IsItemClickEnabled="True"
+                    ItemClick="AllPhotosGridView_ItemClick"
+                    ContainerContentChanging="AllPhotosGridView_ContainerContentChanging"
+                    ItemContainerStyle="{StaticResource GridViewItemMediaCardStyle}"
+                    ItemTemplate="{StaticResource GalleryPhotoItemTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Images}"
+                    SelectionMode="None">
+                    <GridView.Footer>
+                        <Border Height="{x:Bind Common.FooterBottomPaddingHeight, Mode=OneWay}" />
+                    </GridView.Footer>
+                    <interactivity:Interaction.Behaviors>
+                        <behaviors:BringIntoViewWithOffsetBehavior FromBottom="{x:Bind Common.FooterBottomPaddingHeight, Mode=OneWay}" />
+                    </interactivity:Interaction.Behaviors>
+                </GridView>
+
+                <GridView
+                    x:Name="FoldersGridView"
+                    Grid.Row="1"
+                    Margin="{StaticResource TopLargeMargin}"
+                    Padding="{StaticResource MediaContentPagePadding}"
+                    ui:ScrollViewerExtensions.VerticalScrollBarMargin="{x:Bind Common.ScrollBarMargin, Mode=OneWay}"
+                    IsItemClickEnabled="True"
+                    ItemClick="FoldersGridView_ItemClick"
+                    ItemContainerStyle="{StaticResource GridViewItemMediaCardStyle}"
+                    ItemTemplate="{StaticResource GalleryFolderItemTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Folders}"
+                    SelectionMode="None"
+                    Visibility="Collapsed">
+                    <GridView.Footer>
+                        <Border Height="{x:Bind Common.FooterBottomPaddingHeight, Mode=OneWay}" />
+                    </GridView.Footer>
+                </GridView>
+
+                <ScrollViewer
+                    x:Name="NoPhotosViewer"
+                    Grid.Row="0"
+                    Grid.RowSpan="2"
+                    Margin="{x:Bind Common.FooterBottomPaddingMargin, Mode=OneWay}"
+                    Padding="{StaticResource ContentPagePadding}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    HorizontalScrollMode="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <sbuc:ContentUnavailableView
+                        x:Name="NoPhotosPanel"
+                        Title="{x:Bind strings:Resources.GalleryEmptyHeader}"
+                        IsOpen="False"
+                        Message="{x:Bind strings:Resources.GalleryEmptySubtext}">
+                        <FontIcon
+                            Margin="0,0,16,0"
+                            FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                            FontSize="{StaticResource NoContentPanelIconFontSize}"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="{StaticResource ImagePixelGlyph}" />
+                        <sbuc:ContentUnavailableView.ActionContent>
+                            <Button
+                                AccessKey="{x:Bind strings:KeyboardResources.CommandAddFolderKey}"
+                                AutomationProperties.Name="{x:Bind strings:Resources.AddFolder}"
+                                Command="{x:Bind ViewModel.AddFolderCommand}"
+                                Style="{StaticResource AccentButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind strings:Resources.GalleryAddFolderToolTip}"
+                                Visibility="{x:Bind helpers:DeviceInfoHelper.IsDesktop}">
+                                <StackPanel Orientation="Horizontal">
+                                    <FontIcon Margin="{StaticResource IconButtonStandardIconMargin}" Glyph="&#xE8F4;" />
+                                    <TextBlock Margin="8,0,0,0" Text="{x:Bind strings:Resources.AddFolder}" />
+                                </StackPanel>
+                            </Button>
+                        </sbuc:ContentUnavailableView.ActionContent>
+                    </sbuc:ContentUnavailableView>
+                </ScrollViewer>
+            </Grid>
+        </muxc:NavigationView>
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="GalleryViewStates">
+                <VisualState x:Name="PhotosView">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.IsFolderView, Converter={StaticResource BoolNegationConverter}, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="AllPhotosGridView.Visibility" Value="Visible" />
+                        <Setter Target="FoldersGridView.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="FoldersView">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.IsFolderView, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="AllPhotosGridView.Visibility" Value="Collapsed" />
+                        <Setter Target="FoldersGridView.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+
+            <VisualStateGroup x:Name="FolderFilterStates">
+                <VisualState x:Name="NoFolderSelected" />
+                <VisualState x:Name="FolderSelected">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.HasActiveFolder, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="FolderFilterBar.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+
+            <VisualStateGroup x:Name="LoadingStates">
+                <VisualState x:Name="NotLoading" />
+                <VisualState x:Name="IsLoading">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="LoadingBar.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+
+            <VisualStateGroup x:Name="EmptyStates">
+                <VisualState x:Name="HasContent">
+                    <VisualState.Setters>
+                        <Setter Target="NoPhotosViewer.Visibility" Value="Collapsed" />
+                        <Setter Target="NoPhotosPanel.IsOpen" Value="False" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Empty">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.HasImages, Converter={StaticResource BoolNegationConverter}, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="AllPhotosGridView.Visibility" Value="Collapsed" />
+                        <Setter Target="FoldersGridView.Visibility" Value="Collapsed" />
+                        <Setter Target="FolderFilterBar.Visibility" Value="Collapsed" />
+                        <Setter Target="NoPhotosViewer.Visibility" Value="Visible" />
+                        <Setter Target="NoPhotosPanel.IsOpen" Value="True" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+    </Grid>
+</Page>

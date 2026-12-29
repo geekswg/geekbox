@@ -1,0 +1,76 @@
+<p align="center">
+  <img width="128" align="center" src="Screenbox/Assets/StoreLogo.scale-400.png">
+</p>
+<h1 align="center">
+  GeekBox
+</h1>
+<p align="center">
+  The modern media player & photo gallery for Windows
+</p>
+
+GeekBox 基于开源项目 [Screenbox](https://github.com/huynhsontung/Screenbox)（UWP + LibVLCSharp + MVVM + DI）二次开发，采用自定义头像应用图标，并在原有视频、音乐、网络串流与播放列表能力之上，**新增了完整的图库（Gallery）模块与音乐歌词显示**。
+
+## 新增：音乐歌词显示
+
+- **三级歌词加载**：播放本地音乐时按优先级加载——① 音乐文件内嵌歌词标签（MP3 ID3v2 `USLT`/`SYLT`/`TXXX`、FLAC/OGG/Opus Vorbis Comment `LYRICS`、M4A/MP4 `©lyr`、WAV `ID3 ` 块）；② 同目录同名 `.lrc` 文件（`歌曲名.lrc` 或 `歌曲名.mp3.lrc`）；③ 手动加载，点击歌词区域的「加载歌词文件」或标题栏按钮选择 `.lrc`（支持 `Alt+K`），也可直接把 `.lrc` 拖放到播放器。内嵌标签只有纯文本时会以静态歌词显示。
+- **实时同步**：解析标准 LRC 时间戳（含多时间戳、毫秒、`[offset:]` 偏移与 `[ti:]`/`[ar:]`/`[al:]` 元数据）与**逐字歌词格式**——增强型 LRC（A2 扩展，`<mm:ss.xx>word`）与 YRC（`[起始,时长](字起始,字时长,标记)字`）；按歌词格式**自动切换逐字卡拉 OK 高亮 / 整行高亮**，并随播放进度平滑推进。支持 UTF-8 / UTF-16 / GBK 编码。
+- **双语歌词（翻译）**：原文与译文使用相同（或 150 ms 内相近）时间戳的 LRC / 增强型 LRC / YRC 会自动合并为一句——原文作为主行、译文以小号字显示在正下方；逐字行与翻译同时存在时保留逐字扫光，翻译随当前句一起高亮。普通单语歌词不受影响。
+- **灵动的滚动与动效**：`LyricsView` 竖向歌词列表以先快后缓的缓动将当前句平滑上滚并始终居中，相邻行按距离渐隐、缩放形成景深；当前句带渐变玻璃胶囊、逐字霓虹扫光（带高亮前沿）与轻微缩放回弹，出现时整体淡入上浮。当前句左侧有一条竖向发光进度条，随本句播放进度自上而下填充，亮色前沿指示当前进度。歌词区域叠加柔和的暗色聚焦带，在明亮的专辑封面上也清晰可读。
+- **灵活显示**：全屏音乐播放页标题栏提供「歌词」切换按钮（状态持久化）；未找到歌词时提示并给出手动加载入口。
+- **核心实现**：`LyricLine` / `LyricWord` / `LyricsDocument`、`EmbeddedLyricsReader`、`ILyricsService` / `LyricsService`、`PlayerPageViewModel` 位置同步、`LyricsView` 动画歌词控件与 `PlayerPage.xaml` 集成，附单元测试 `LyricsServiceTests`、`EmbeddedLyricsReaderTests`。
+
+## 新增：图库模块
+
+- **图片库扫描与实时同步**：使用 Windows `PicturesLibrary` 与 `StorageFileQueryResult` 扫描常见图片格式（JPG/JPEG/PNG/GIF/BMP/WebP/TIFF/TIF/HEIC/HEIF/AVIF/ICO），监听文件夹变更并防抖刷新。
+- **按文件夹浏览与筛选**：支持「全部照片 / 按文件夹分组」、文件夹快捷筛选、文件名/文件夹名搜索、按名称/日期/大小/类型排序。
+- **沉浸式图片查看器**：支持上一张/下一张、键盘方向键与 Esc、缩放（鼠标滚轮 / Ctrl + +/-）、旋转、幻灯片自动播放、图片属性查看、打开所在文件夹、复制图片与分享。
+- **文件夹管理**：支持通过系统图片库设置添加/移除图库文件夹，权限被拒绝时给出明确提示。
+- **架构一致**：严格遵循上游分层规范 —— `GalleryService`（无状态服务）、`GalleryContext`（可观察状态）、`GalleryCoordinator`（watcher/timer 生命周期）、`GalleryPageViewModel` / `GalleryViewerPageViewModel`（表示逻辑）、`GalleryPage` / `GalleryViewerPage`（XAML 视图），并接入既有依赖注入与导航系统。
+
+详见 [项目结构文档中的「GeekBox 图库模块」章节](docs/PROJECT_STRUCTURE.md#geekbox-gallery-module)。
+
+## 继承的核心功能
+
+- Fluent Design 界面，支持浅色/深色主题与自适应布局
+- 视频与音乐播放（LibVLCSharp），手势调节进度与音量
+- 窗口尺寸快捷键（`1`-`4`）、画中画、投屏（Chromecast）
+- 视频帧保存为图片、网络串流、播放队列与播放列表
+- 多语言本地化（ReswPlus）
+
+## 构建与运行
+
+1. **先决条件**：Visual Studio 2026（v18）+ UWP 开发工作负载，Windows 10 1903+ / Windows 11 / Xbox
+2. **打开解决方案**：`GeekBox` 使用 `Screenbox.slnx`（输出可执行文件为 `GeekBox.exe`；内部 C# 命名空间与 `Screenbox.*` 依赖程序集名保留不变，以兼容上游代码、测试与数据库文件 `screenbox.db`）
+3. **构建**：选择 `x64` 平台，打开 `Screenbox.slnx` 并构建（Ctrl+Shift+B），请勿使用 `dotnet build`；命令行可直接运行 `build-geekbox.bat Release`
+4. **运行**：设置主项目 `Screenbox` 为启动项，F5 调试运行（或注册后运行 `shell:AppsFolder\GeekBox_rm8wvch11q4my!App`）
+
+### 打包发布（安装包 / 便携 zip）
+
+- `package-geekbox.bat`：以 Release x64 生成未签名 MSIX（`dist\appx\...`），仅使用本地已安装的依赖，不触发 NativeAOT 发布。
+- 签名与分发：使用 `certs\GeekBox.cer` 对应的自签名证书（主题 `CN=ABCDF790-DBE4-48F7-8204-32FCB69ADF9C`，与清单 Publisher 一致）通过 `signtool sign /fd SHA256 /sha1 <指纹>` 签名。
+- 交付物位于 `dist\`：
+  - `GeekBox_1.0.5.0_x64.msix`：已签名安装包
+  - `GeekBox_1.0.5.0_x64_Portable.zip` / 同名目录：离线一键安装包（`Install.bat` 自动信任证书、安装依赖、安装并启动应用；`Uninstall.bat` 卸载），内含 `README.txt` 安装说明
+
+> 首次启动请在系统设置中授予「图片库」访问权限；也可在图库页点击「添加文件夹」将自定义目录纳入图片库。
+
+## 快捷键
+
+| 快捷键 | 功能 |
+| --- | --- |
+| `Ctrl + I` | 打开图库 |
+| `Ctrl + H` | 首页 |
+| `Ctrl + U` | 音乐库 |
+| `Ctrl + D` | 视频库 |
+| `Ctrl + N` | 网络 |
+| `Ctrl + Q` | 播放队列 |
+| `Ctrl + P` | 播放列表 |
+| `Ctrl + G` | 设置 |
+| `Ctrl + E` | 展开/收起导航窗格 |
+| `Ctrl + F` | 搜索 |
+
+在图片查看器中：`←` / `→` 切换照片，`+` / `-` 缩放，`R` 旋转，`Space` 播放/暂停幻灯片，`Esc` 退出查看器。
+
+## 致谢与许可
+
+本项目基于 [Screenbox](https://github.com/huynhsontung/Screenbox)（MIT License）开发，保留上游许可证与 NOTICE.md 中的第三方声明。品牌名称、应用清单与用户可见文案已调整为 GeekBox；内部命名空间、数据库文件名（`screenbox.db`）为兼容性保持不变。

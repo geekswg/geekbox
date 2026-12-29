@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeekBox · 图库模块 UI 预览</title>
+<style>
+  :root {
+    --bg: #f3f4f8;
+    --surface: #ffffff;
+    --surface-alt: #f8f9fc;
+    --border: #e4e6ee;
+    --text: #1c1e26;
+    --text-2: #5d6475;
+    --accent: #2563eb;
+    --accent-soft: #e8f0ff;
+    --shadow: 0 2px 10px rgba(25, 34, 60, .06);
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .app { display: flex; height: 100vh; overflow: hidden; }
+  .sidebar { width: 236px; flex: none; background: rgba(255,255,255,.78); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 6px 12px 18px; font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg,#2563eb,#7c3aed); display: grid; place-items: center; color: #fff; font-size: 16px; }
+  .nav-group { display: flex; flex-direction: column; gap: 3px; }
+  .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; background: transparent; border-radius: 8px; font-size: 14px; text-align: left; color: var(--text-2); width: 100%; }
+  .nav-item:hover { background: rgba(37,99,235,.06); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-item .ico { width: 18px; text-align: center; font-size: 16px; }
+  .nav-sep { height: 1px; background: var(--border); margin: 10px 12px; }
+  .sidebar-foot { margin-top: auto; padding: 10px 12px; font-size: 11px; color: var(--text-2); line-height: 1.6; border-top: 1px solid var(--border); }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .titlebar { height: 44px; display: flex; align-items: center; padding: 0 24px; gap: 12px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid transparent; }
+  .pill { background: #fff6e5; border: 1px solid #f4dfb7; color: #8a5a00; border-radius: 999px; padding: 4px 10px; font-size: 11px; }
+  .wrap { flex: 1; overflow: auto; padding: 8px 28px 40px; }
+  .top-tabs { display: flex; align-items: center; gap: 26px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+  .top-tab { border: 0; background: none; padding: 12px 2px; font-size: 15px; color: var(--text-2); position: relative; }
+  .top-tab.active { color: var(--text); font-weight: 600; }
+  .top-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .page-title { font-size: 28px; font-weight: 650; margin: 4px 0 16px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+  .search { flex: 1; min-width: 210px; max-width: 340px; position: relative; }
+  .search input { width: 100%; padding: 9px 12px 9px 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; outline: none; }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .search::before { content: "⌕"; position: absolute; left: 11px; top: 6px; font-size: 18px; color: var(--text-2); }
+  .btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; font-size: 13px; box-shadow: var(--shadow); }
+  .btn:hover { background: var(--surface-alt); }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.accent:hover { background: #1d4ed8; }
+  .select-wrap select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; }
+  .crumb { display: none; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; color: var(--text-2); }
+  .crumb.show { display: flex; }
+  .crumb button { border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 4px 10px; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(25,34,60,.12); }
+  .thumb { aspect-ratio: 4 / 3; background: var(--surface-alt); overflow: hidden; display: grid; place-items: center; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .meta { padding: 10px 12px 12px; }
+  .meta .name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .sub { font-size: 11px; color: var(--text-2); margin-top: 4px; }
+  .empty { display: none; text-align: center; padding: 90px 20px; color: var(--text-2); }
+  .empty.show { display: block; }
+  .empty .big { font-size: 56px; margin-bottom: 10px; }
+  .empty h3 { color: var(--text); margin: 0 0 6px; }
+  .viewer { position: fixed; inset: 0; background: #11151f; color: #f3f5fa; z-index: 30; display: none; flex-direction: column; }
+  .viewer.show { display: flex; }
+  .vbar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: rgba(255,255,255,.06); backdrop-filter: blur(12px); }
+  .vbar .title { font-size: 14px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vbar .pos { font-size: 12px; opacity: .75; }
+  .vbtn { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; border-radius: 7px; padding: 7px 10px; font-size: 12px; }
+  .vbtn:hover { background: rgba(255,255,255,.18); }
+  .vbtn.on { background: var(--accent); border-color: var(--accent); }
+  .stage { flex: 1; position: relative; display: grid; place-items: center; overflow: hidden; }
+  .stage img { max-width: 78%; max-height: 84%; border-radius: 6px; box-shadow: 0 18px 50px rgba(0,0,0,.5); transition: transform .18s; }
+  .arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 68px; border: 0; background: rgba(255,255,255,.1); color: #fff; font-size: 22px; border-radius: 8px; }
+  .arrow:hover { background: rgba(255,255,255,.22); }
+  .arrow.prev { left: 16px; } .arrow.next { right: 16px; }
+  .info { position: absolute; right: 18px; bottom: 18px; width: 270px; background: rgba(30,36,52,.94); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 16px; font-size: 12px; display: none; }
+  .info.show { display: block; }
+  .info h4 { margin: 0 0 12px; font-size: 14px; }
+  .info dl { display: grid; grid-template-columns: 76px 1fr; gap: 7px 10px; margin: 0; }
+  .info dt { opacity: .6; } .info dd { margin: 0; word-break: break-all; }
+  .hint { font-size: 11px; opacity: .65; text-align: center; padding: 8px; }
+  .toast { position: fixed; right: 22px; bottom: 22px; background: #1f2937; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(8px); transition: .2s; z-index: 50; pointer-events: none; }
+  .toast.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">G</span><span>GeekBox</span></div>
+    <div class="nav-group" id="nav">
+      <button class="nav-item" data-nav="home"><span class="ico">⌂</span>首页</button>
+      <button class="nav-item" data-nav="music"><span class="ico">♫</span>音乐库</button>
+      <button class="nav-item" data-nav="videos"><span class="ico">▣</span>视频库</button>
+      <button class="nav-item active" data-nav="gallery"><span class="ico">▧</span>图库 <span style="margin-left:auto;font-size:10px;opacity:.7">Ctrl+I</span></button>
+      <button class="nav-item" data-nav="network"><span class="ico">◈</span>网络</button>
+      <div class="nav-sep"></div>
+      <button class="nav-item" data-nav="queue"><span class="ico">☰</span>播放队列</button>
+      <button class="nav-item" data-nav="playlists"><span class="ico">♶</span>播放列表</button>
+      <button class="nav-item" data-nav="settings"><span class="ico">⚙</span>设置</button>
+    </div>
+    <div class="sidebar-foot">基于 Screenbox 开源项目<br>新增图库模块 · UI 设计预览</div>
+  </aside>
+
+  <main class="main">
+    <div class="titlebar">
+      <span>GeekBox</span><span>·</span><span id="crumbTitle">图库</span>
+      <span class="pill" style="margin-left:auto">UI 设计预览（非 UWP 构建产物）</span>
+    </div>
+    <div class="wrap" id="galleryView">
+      <div class="top-tabs">
+        <button class="top-tab active" data-view="photos">所有照片</button>
+        <button class="top-tab" data-view="folders">文件夹</button>
+      </div>
+      <h1 class="page-title">图库</h1>
+      <div class="toolbar">
+        <div class="search"><input id="search" placeholder="搜索照片或文件夹" aria-label="搜索照片或文件夹"></div>
+        <div class="select-wrap"><select id="sort" aria-label="排序方式">
+          <option value="dateDesc">最新优先</option>
+          <option value="dateAsc">最早优先</option>
+          <option value="nameAsc">名称 (A-Z)</option>
+          <option value="nameDesc">名称 (Z-A)</option>
+          <option value="sizeDesc">最大优先</option>
+          <option value="type">文件类型</option>
+        </select></div>
+        <button class="btn" id="refreshBtn" title="刷新图库">↻ 刷新</button>
+        <button class="btn" id="addFolderBtn" title="向图片库添加文件夹">＋ 添加文件夹</button>
+      </div>
+      <div class="crumb" id="crumb"><span id="crumbName"></span><button id="showAll">查看所有照片</button></div>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty">
+        <div class="big">▧</div>
+        <h3>还没有照片</h3>
+        <p>将照片放入「图片」库，或添加文件夹开始浏览。<br>真实 UWP 应用中此处提供「添加文件夹」按钮。</p>
+      </div>
+    </div>
+    <div class="hint">快捷键：<b>← / →</b> 切换照片 · <b>+ / -</b> 缩放 · <b>R</b> 旋转 · <b>Space</b> 幻灯片 · <b>I</b> 信息面板 · <b>Esc</b> 返回（真实应用）</div>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-label="图片查看器">
+  <div class="vbar">
+    <button class="vbtn" id="closeViewer">← 返回</button>
+    <span class="title" id="vTitle"></span>
+    <span class="pos" id="vPos"></span>
+    <button class="vbtn" id="zoomOut" title="缩小">－</button>
+    <button class="vbtn" id="zoomIn" title="放大">＋</button>
+    <button class="vbtn" id="rotate" title="旋转">⟳</button>
+    <button class="vbtn" id="slideshow" title="幻灯片">▶ 幻灯片</button>
+    <button class="vbtn" id="toggleInfo" title="照片信息">ⓘ 信息</button>
+    <button class="vbtn" id="copy" title="复制照片">⧉ 复制</button>
+  </div>
+  <div class="stage">
+    <button class="arrow prev" id="prev" aria-label="上一张">‹</button>
+    <img id="vImg" alt="照片">
+    <button class="arrow next" id="next" aria-label="下一张">›</button>
+    <div class="info" id="info">
+      <h4>照片信息</h4>
+      <dl>
+        <dt>名称</dt><dd id="iName"></dd>
+        <dt>文件夹</dt><dd id="iFolder"></dd>
+        <dt>尺寸</dt><dd id="iDim"></dd>
+        <dt>文件大小</dt><dd id="iSize"></dd>
+        <dt>文件类型</dt><dd id="iType"></dd>
+        <dt>创建日期</dt><dd id="iDate"></dd>
+      </dl>
+    </div>
+  </div>
+  <div class="hint">GeekBox Gallery Viewer</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const raw = [
+  ['aurora-ridge.jpg','旅行 / 冰岛','2026-12-27','4.8 MB','4032 × 3024','JPG',['#0b1b30','#164e63','#22d3ee'],'mountain'],
+  ['neon-tokyo.png','旅行 / 东京','2026-12-24','2.3 MB','2560 × 1600','PNG',['#1a0b2e','#7c2d92','#f472b6'],'city'],
+  ['coffee-morning.jpg','日常 / 咖啡','2026-12-22','1.7 MB','3024 × 4032','JPG',['#3b2416','#9a5b32','#f0c987'],'circle'],
+  ['desert-dunes.webp','旅行 / 敦煌','2026-12-19','3.1 MB','3840 × 2160','WEBP',['#5b2c12','#c2703a','#f6c177'],'wave'],
+  ['deep-blue-reef.jpg','自然 / 海洋','2026-12-15','5.6 MB','4032 × 3024','JPG',['#041c32','#0c4a6e','#38bdf8'],'wave'],
+  ['minimal-desk.png','设计 / 工作台','2026-12-11','1.2 MB','2880 × 1800','PNG',['#1e293b','#475569','#cbd5e1'],'circle'],
+  ['autumn-trail.jpg','自然 / 山林','2026-12-07','4.2 MB','4032 × 3024','JPG',['#3f1d0b','#b45309','#fbbf24'],'mountain'],
+  ['city-rain.gif','旅行 / 东京','2026-12-03','6.4 MB','1920 × 1080','GIF',['#111827','#334155','#93c5fd'],'city'],
+  ['snow-peak.heic','旅行 / 冰岛','2026-11-28','3.9 MB','4032 × 3024','HEIC',['#0f172a','#64748b','#e2e8f0'],'mountain'],
+  ['studio-portrait.jpg','人像 / 棚拍','2026-11-21','2.8 MB','2400 × 3000','JPG',['#27172a','#8b3a62','#f9a8d4'],'circle'],
+  ['night-highway.jpg','旅行 / 敦煌','2026-11-16','3.5 MB','3840 × 2160','JPG',['#090e1a','#1e3a8a','#60a5fa'],'city'],
+  ['paper-texture.bmp','设计 / 素材','2026-11-09','8.1 MB','2560 × 1600','BMP',['#292524','#78716c','#e7e5e4'],'wave'],
+];
+const photos = raw.map((r, i) => ({
+  id: i, name: r[0], folder: r[1], date: r[2], size: r[3], dims: r[4], type: r[5], palette: r[6], shape: r[7], bytes: parseFloat(r[3]) * 1000
+}));
+function svgFor(p, w = 480, h = 360) {
+  const [c1, c2, c3] = p.palette;
+  let art = '';
+  if (p.shape === 'mountain') {
+    art = `<path d="M0 ${h} L0 ${h*.72} L${w*.24} ${h*.35} L${w*.44} ${h*.62} L${w*.68} ${h*.22} L${w} ${h*.68} L${w} ${h}Z" fill="${c2}" opacity=".85"/>
+           <path d="M0 ${h} L0 ${h*.84} L${w*.32} ${h*.52} L${w*.56} ${h*.78} L${w*.82} ${h*.46} L${w} ${h*.76} L${w} ${h}Z" fill="${c1}" opacity=".9"/>
+           <circle cx="${w*.78}" cy="${h*.2}" r="${h*.09}" fill="${c3}" opacity=".7"/>`;
+  } else if (p.shape === 'city') {
+    art = `<rect x="0" y="${h*.45}" width="${w*.16}" height="${h*.55}" fill="${c2}" opacity=".8"/>
+           <rect x="${w*.18}" y="${h*.28}" width="${w*.18}" height="${h*.72}" fill="${c1}" opacity=".9"/>
+           <rect x="${w*.39}" y="${h*.52}" width="${w*.14}" height="${h*.48}" fill="${c2}" opacity=".7"/>
+           <rect x="${w*.56}" y="${h*.18}" width="${w*.2}" height="${h*.82}" fill="${c1}" opacity=".85"/>
+           <rect x="${w*.79}" y="${h*.4}" width="${w*.21}" height="${h*.6}" fill="${c2}" opacity=".75"/>
+           <circle cx="${w*.3}" cy="${h*.18}" r="${h*.1}" fill="${c3}" opacity=".6"/>`;
+  } else if (p.shape === 'wave') {
+    art = `<path d="M0 ${h*.55} Q${w*.25} ${h*.32} ${w*.5} ${h*.55} T${w} ${h*.55} L${w} ${h} L0 ${h}Z" fill="${c2}" opacity=".78"/>
+           <path d="M0 ${h*.72} Q${w*.3} ${h*.5} ${w*.6} ${h*.72} T${w} ${h*.68} L${w} ${h} L0 ${h}Z" fill="${c1}" opacity=".88"/>
+           <circle cx="${w*.72}" cy="${h*.25}" r="${h*.11}" fill="${c3}" opacity=".65"/>`;
+  } else {
+    art = `<circle cx="${w*.5}" cy="${h*.46}" r="${h*.28}" fill="${c3}" opacity=".55"/>
+           <circle cx="${w*.62}" cy="${h*.4}" r="${h*.19}" fill="${c2}" opacity=".6"/>
+           <rect x="${w*.1}" y="${h*.74}" width="${w*.8}" height="${h*.06}" rx="3" fill="${c1}" opacity=".6"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+    <rect width="${w}" height="${h}" fill="url(#g)"/>${art}
+    <text x="16" y="${h-16}" fill="#ffffff" fill-opacity=".7" font-family="Segoe UI,sans-serif" font-size="13">${p.name}</text>
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+let view = 'photos', activeFolder = '', query = '', sort = 'dateDesc';
+let viewerList = [], viewerIndex = 0, zoom = 1, rotation = 0, slideshow = null, infoOpen = false;
+
+const $ = id => document.getElementById(id);
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2400); }
+function filtered() {
+  let list = photos.filter(p => (!activeFolder || p.folder === activeFolder) &&
+    (!query || (p.name + ' ' + p.folder + ' ' + p.type).toLowerCase().includes(query.toLowerCase())));
+  const cmp = {
+    dateDesc: (a,b) => b.date.localeCompare(a.date),
+    dateAsc: (a,b) => a.date.localeCompare(b.date),
+    nameAsc: (a,b) => a.name.localeCompare(b.name),
+    nameDesc: (a,b) => b.name.localeCompare(a.name),
+    sizeDesc: (a,b) => b.bytes - a.bytes,
+    type: (a,b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)
+  }[sort];
+  return list.sort(cmp);
+}
+function render() {
+  const grid = $('grid');
+  grid.innerHTML = '';
+  const list = filtered();
+  $('empty').classList.toggle('show', list.length === 0);
+  $('crumb').classList.toggle('show', Boolean(activeFolder));
+  $('crumbName').textContent = activeFolder;
+  if (view === 'folders') {
+    const groups = new Map();
+    for (const p of list) groups.set(p.folder, (groups.get(p.folder) || 0) + 1);
+    for (const [folder, count] of [...groups].sort((a,b) => b[1] - a[1])) {
+      const cover = photos.find(p => p.folder === folder);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<div class="thumb"><img src="${svgFor(cover, 480, 360)}" alt="文件夹封面"></div>
+        <div class="meta"><div class="name">📁 ${folder}</div><div class="sub">${count} 张照片</div></div>`;
+      card.onclick = () => { activeFolder = folder; view = 'photos'; syncTabs(); render(); };
+      grid.appendChild(card);
+    }
+  } else {
+    for (const p of list) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<div class="thumb"><img src="${svgFor(p)}" alt="${p.name}"></div>
+        <div class="meta"><div class="name" title="${p.name}">${p.name}</div><div class="sub">${p.dims} · ${p.size}</div></div>`;
+      card.onclick = () => openViewer(list, list.indexOf(p));
+      grid.appendChild(card);
+    }
+  }
+}
+function syncTabs() {
+  document.querySelectorAll('.top-tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+}
+document.querySelectorAll('.top-tab').forEach(b => b.onclick = () => { view = b.dataset.view; activeFolder = ''; syncTabs(); render(); });
+document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  const name = b.textContent.trim().split(' ')[0];
+  $('crumbTitle').textContent = name;
+  if (b.dataset.nav !== 'gallery') toast('该模块继承自 Screenbox；本预览聚焦 GeekBox 新增的图库模块');
+});
+$('search').oninput = e => { query = e.target.value; render(); };
+$('sort').onchange = e => { sort = e.target.value; render(); };
+$('refreshBtn').onclick = () => toast('已触发图库刷新（真实应用调用 IGalleryCoordinator）');
+$('addFolderBtn').onclick = () => toast('打开系统图片库文件夹选择器（真实应用调用 RequestAddFolderAsync）');
+$('showAll').onclick = () => { activeFolder = ''; render(); };
+
+function showViewer() {
+  const p = viewerList[viewerIndex];
+  $('vTitle').textContent = p.name;
+  $('vPos').textContent = `${viewerIndex + 1} / ${viewerList.length}`;
+  $('vImg').src = svgFor(p, 1100, 800);
+  $('vImg').style.transform = `scale(${zoom}) rotate(${rotation}deg)`;
+  $('iName').textContent = p.name; $('iFolder').textContent = p.folder; $('iDim').textContent = p.dims;
+  $('iSize').textContent = p.size; $('iType').textContent = p.type; $('iDate').textContent = p.date;
+}
+function openViewer(list, index) {
+  stopSlideshow(); viewerList = list; viewerIndex = index; zoom = 1; rotation = 0;
+  infoOpen = false; $('info').classList.remove('show'); $('toggleInfo').classList.remove('on');
+  $('viewer').classList.add('show'); showViewer();
+}
+function closeViewer() { stopSlideshow(); $('viewer').classList.remove('show'); }
+function step(delta) { viewerIndex = (viewerIndex + delta + viewerList.length) % viewerList.length; zoom = 1; rotation = 0; showViewer(); }
+function stopSlideshow() { if (slideshow) { clearInterval(slideshow); slideshow = null; $('slideshow').classList.remove('on'); $('slideshow').textContent = '▶ 幻灯片'; } }
+function toggleSlideshow() {
+  if (slideshow) { stopSlideshow(); return; }
+  $('slideshow').classList.add('on'); $('slideshow').textContent = '⏸ 停止';
+  slideshow = setInterval(() => step(1), 3000);
+}
+$('closeViewer').onclick = closeViewer;
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('zoomIn').onclick = () => { zoom = Math.min(5, zoom + .25); showViewer(); };
+$('zoomOut').onclick = () => { zoom = Math.max(.5, zoom - .25); showViewer(); };
+$('rotate').onclick = () => { rotation = (rotation + 90) % 360; showViewer(); };
+$('slideshow').onclick = toggleSlideshow;
+$('toggleInfo').onclick = () => { infoOpen = !infoOpen; $('info').classList.toggle('show', infoOpen); $('toggleInfo').classList.toggle('on', infoOpen); };
+$('copy').onclick = () => toast('已复制照片到剪贴板（真实应用调用 Clipboard.SetContent）');
+document.addEventListener('keydown', e => {
+  if (!$('viewer').classList.contains('show')) return;
+  if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 'ArrowRight') step(1);
+  else if (e.key === '+' || e.key === '=') { zoom = Math.min(5, zoom + .25); showViewer(); }
+  else if (e.key === '-') { zoom = Math.max(.5, zoom - .25); showViewer(); }
+  else if (e.key.toLowerCase() === 'r') { rotation = (rotation + 90) % 360; showViewer(); }
+  else if (e.key === ' ') { e.preventDefault(); toggleSlideshow(); }
+  else if (e.key.toLowerCase() === 'i') $('toggleInfo').click();
+});
+render();
+</script>
+</body>
+</html>
