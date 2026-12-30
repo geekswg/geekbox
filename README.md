@@ -15,7 +15,7 @@ GeekBox 基于开源项目 [Screenbox](https://github.com/huynhsontung/Screenbox
 - **三级歌词加载**：播放本地音乐时按优先级加载——① 音乐文件内嵌歌词标签（MP3 ID3v2 `USLT`/`SYLT`/`TXXX`、FLAC/OGG/Opus Vorbis Comment `LYRICS`、M4A/MP4 `©lyr`、WAV `ID3 ` 块）；② 同目录同名 `.lrc` 文件（`歌曲名.lrc` 或 `歌曲名.mp3.lrc`）；③ 手动加载，点击歌词区域的「加载歌词文件」或标题栏按钮选择 `.lrc`（支持 `Alt+K`），也可直接把 `.lrc` 拖放到播放器。内嵌标签只有纯文本时会以静态歌词显示。
 - **实时同步**：解析标准 LRC 时间戳（含多时间戳、毫秒、`[offset:]` 偏移与 `[ti:]`/`[ar:]`/`[al:]` 元数据）与**逐字歌词格式**——增强型 LRC（A2 扩展，`<mm:ss.xx>word`）与 YRC（`[起始,时长](字起始,字时长,标记)字`）；按歌词格式**自动切换逐字卡拉 OK 高亮 / 整行高亮**，并随播放进度平滑推进。支持 UTF-8 / UTF-16 / GBK 编码。
 - **双语歌词（翻译）**：原文与译文使用相同（或 150 ms 内相近）时间戳的 LRC / 增强型 LRC / YRC 会自动合并为一句——原文作为主行、译文以小号字显示在正下方；逐字行与翻译同时存在时保留逐字扫光，翻译随当前句一起高亮。普通单语歌词不受影响。
-- **灵动的滚动与动效**：`LyricsView` 竖向歌词列表以先快后缓的缓动将当前句平滑上滚并始终居中，相邻行按距离渐隐、缩放形成景深；当前句带渐变玻璃胶囊、逐字霓虹扫光（带高亮前沿）与轻微缩放回弹，出现时整体淡入上浮。当前句左侧有一条竖向发光进度条，随本句播放进度自上而下填充，亮色前沿指示当前进度。歌词区域叠加柔和的暗色聚焦带，在明亮的专辑封面上也清晰可读。
+- **灵动的滚动与动效**：`LyricsView` 竖向歌词列表以先快后缓的缓动将当前句平滑上滚并始终居中，相邻行按距离渐隐、缩放形成景深；当前句带渐变玻璃胶囊与轻微缩放回弹，出现时整体淡入上浮。播放进度直接以字体颜色表达：当前句已唱部分**从左到右依次填上青→紫渐变高亮色**，未唱部分保持柔和白色，填充前沿带柔光高光；逐字歌词按字推进，普通歌词按句内进度平滑扫过整行，不再使用左侧进度条。播放器上报的粗粒度时钟（约 250 ms 一次）经平滑插值后驱动填充，移动连续顺滑。歌词区域叠加柔和的暗色聚焦带，在明亮的专辑封面上也清晰可读。
 - **灵活显示**：全屏音乐播放页标题栏提供「歌词」切换按钮（状态持久化）；未找到歌词时提示并给出手动加载入口。
 - **核心实现**：`LyricLine` / `LyricWord` / `LyricsDocument`、`EmbeddedLyricsReader`、`ILyricsService` / `LyricsService`、`PlayerPageViewModel` 位置同步、`LyricsView` 动画歌词控件与 `PlayerPage.xaml` 集成，附单元测试 `LyricsServiceTests`、`EmbeddedLyricsReaderTests`。
 
@@ -49,8 +49,8 @@ GeekBox 基于开源项目 [Screenbox](https://github.com/huynhsontung/Screenbox
 - `package-geekbox.bat`：以 Release x64 生成未签名 MSIX（`dist\appx\...`），仅使用本地已安装的依赖，不触发 NativeAOT 发布。
 - 签名与分发：使用 `certs\GeekBox.cer` 对应的自签名证书（主题 `CN=ABCDF790-DBE4-48F7-8204-32FCB69ADF9C`，与清单 Publisher 一致）通过 `signtool sign /fd SHA256 /sha1 <指纹>` 签名。
 - 交付物位于 `dist\`：
-  - `GeekBox_1.0.5.0_x64.msix`：已签名安装包
-  - `GeekBox_1.0.5.0_x64_Portable.zip` / 同名目录：离线一键安装包（`Install.bat` 自动信任证书、安装依赖、安装并启动应用；`Uninstall.bat` 卸载），内含 `README.txt` 安装说明
+  - `GeekBox_1.0.6.0_x64.msix`：已签名安装包
+  - `GeekBox_1.0.6.0_x64_Portable.zip` / 同名目录：离线一键安装包（`Install.bat` 自动信任证书、安装依赖、安装并启动应用；`Uninstall.bat` 卸载），内含 `README.txt` 安装说明
 
 > 首次启动请在系统设置中授予「图片库」访问权限；也可在图库页点击「添加文件夹」将自定义目录纳入图片库。
 

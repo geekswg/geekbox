@@ -21,8 +21,9 @@ namespace Screenbox.Controls;
 /// Lines scroll vertically with a spring-like ease and stay centered on the active line.
 /// When the lyrics document carries per-word timing (Enhanced LRC / YRC) the active line
 /// switches to word-by-word karaoke highlighting automatically; otherwise it falls back
-/// to line-level highlighting. Bilingual documents show the translation under the original
-/// line, and a slim vertical level bar beside the active line tracks playback progress.
+/// to line-level highlighting. In both modes the sung part of the active line fills from
+/// left to right with a luminous color sweep and a glowing leading edge. Bilingual
+/// documents show the translation under the original line.
 /// </summary>
 public sealed partial class LyricsView : UserControl
 {
@@ -30,7 +31,9 @@ public sealed partial class LyricsView : UserControl
     private const double BaseFontSize = 25;
     private const double TranslationFontSize = 17;
     private const int MaxBucket = 5;
-    private const int TimerIntervalMs = 32;
+    private const int TimerIntervalMs = 16;
+    private const double SmoothTauMs = 55;
+    private const double SmoothSnapMs = 500;
 
     private readonly RectangleGeometry _clip = new();
     private readonly Grid _wrapper = new()
@@ -61,6 +64,9 @@ public sealed partial class LyricsView : UserControl
     private bool _pendingSnap;
     private bool _playEntranceOnSnap;
     private double _currentOffsetY;
+    private double _smoothMs;
+    private bool _hasSmooth;
+    private long _lastTickMs;
 
     private DispatcherQueueTimer? _timer;
     private Compositor? _compositor;
@@ -77,12 +83,8 @@ public sealed partial class LyricsView : UserControl
     private readonly SolidColorBrush _brushStatic = new();
     private readonly SolidColorBrush _brushTranslation = new();
     private readonly SolidColorBrush _brushTranslationActive = new();
-    private readonly LinearGradientBrush _brushActiveText = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private readonly LinearGradientBrush _brushPillBackground = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private readonly LinearGradientBrush _brushPillBorder = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-    private readonly LinearGradientBrush _brushBarFill = new() { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
-    private readonly SolidColorBrush _brushBarTrack = new();
-    private readonly SolidColorBrush _brushBarGlow = new();
     private readonly LinearGradientBrush _brushWipe = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private GradientStop _wipeStop0 = new();
     private GradientStop _wipeStop1 = new();
@@ -134,10 +136,8 @@ public sealed partial class LyricsView : UserControl
     private void CreateBrushes()
     {
         AddStops(_brushScrim, 5);
-        AddStops(_brushActiveText, 2);
         AddStops(_brushPillBackground, 3);
         AddStops(_brushPillBorder, 2);
-        AddStops(_brushBarFill, 4);
         AddStops(_brushWipe, 5);
         _wipeStop0 = _brushWipe.GradientStops[0];
         _wipeStop1 = _brushWipe.GradientStops[1];
@@ -185,24 +185,12 @@ public sealed partial class LyricsView : UserControl
         _brushTranslation.Color = Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF);
         _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.62);
 
-        SetStop(_brushActiveText, 0, 0, _accent1);
-        SetStop(_brushActiveText, 1, 1, _accent2);
-
         SetStop(_brushPillBackground, 0, 0, WithAlpha(_accent1, 0x30));
         SetStop(_brushPillBackground, 1, 0.55, WithAlpha(_accent2, 0x22));
         SetStop(_brushPillBackground, 2, 1, WithAlpha(_accent2, 0x0E));
 
         SetStop(_brushPillBorder, 0, 0, WithAlpha(_accent1, 0x7A));
         SetStop(_brushPillBorder, 1, 1, WithAlpha(_accent2, 0x3C));
-
-        // Vertical level bar: accent gradient with a luminous leading edge.
-        Color tipColor = Colors.White;
-        SetStop(_brushBarFill, 0, 0.0, _accent1);
-        SetStop(_brushBarFill, 1, 0.55, _accent2);
-        SetStop(_brushBarFill, 2, 0.9, BlendColor(_accent2, tipColor, 0.72));
-        SetStop(_brushBarFill, 3, 1.0, tipColor);
-        _brushBarTrack.Color = WithAlpha(_accent1, 0x3C);
-        _brushBarGlow.Color = WithAlpha(_accent2, 0x70);
 
         SetStop(_brushWipe, 0, 0, _accent1);
         SetStop(_brushWipe, 1, 0, _accent1);
@@ -215,10 +203,7 @@ public sealed partial class LyricsView : UserControl
             LineVisual lv = _lines[i];
             lv.Pill.Background = _brushPillBackground;
             lv.Pill.BorderBrush = _brushPillBorder;
-            lv.ProgressTrack.Background = _brushBarTrack;
-            lv.ProgressFill.Background = _brushBarFill;
-            lv.ProgressGlow.Background = _brushBarGlow;
-            if (lv.Words is { Count: > 0 })
+            if (lv.Runs is not null)
             {
                 RebuildRunBrushes(lv);
             }
@@ -257,6 +242,53 @@ public sealed partial class LyricsView : UserControl
         }
 
         return width;
+    }
+
+    /// <summary>
+    /// Splits a plain lyric line into small tokens so the color fill can sweep across it in
+    /// reading order regardless of how the text wraps. CJK characters and emoji become single
+    /// tokens while Latin words (with their trailing spaces) stay together.
+    /// </summary>
+    private static string[] TokenizeLine(string text)
+    {
+        List<string> tokens = [];
+        int i = 0;
+        while (i < text.Length)
+        {
+            char c = text[i];
+            if (char.IsWhiteSpace(c))
+            {
+                int start = i;
+                while (i < text.Length && char.IsWhiteSpace(text[i]))
+                {
+                    i++;
+                }
+
+                string whitespace = text.Substring(start, i - start);
+                if (tokens.Count > 0) tokens[^1] += whitespace;
+                else tokens.Add(whitespace);
+                continue;
+            }
+
+            if (c >= 0x2E80 || char.IsSurrogate(c))
+            {
+                int length = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
+                tokens.Add(text.Substring(i, length));
+                i += length;
+                continue;
+            }
+
+            int wordStart = i;
+            while (i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] < 0x2E80 && !char.IsSurrogate(text[i]))
+            {
+                i++;
+            }
+
+            tokens.Add(text.Substring(wordStart, i - wordStart));
+        }
+
+        if (tokens.Count == 0) tokens.Add(text);
+        return tokens.ToArray();
     }
 
     #endregion
@@ -318,13 +350,27 @@ public sealed partial class LyricsView : UserControl
 
             Run[]? runs = null;
             IReadOnlyList<LyricWord>? words = null;
+            string[]? tokens = null;
             if (wordsAvailable)
             {
                 words = line.Words;
-                runs = new Run[words!.Count];
+                tokens = new string[words!.Count];
                 for (int w = 0; w < words.Count; w++)
                 {
-                    Run run = new() { Text = words[w].Text };
+                    tokens[w] = words[w].Text;
+                }
+            }
+            else if (!_isStatic)
+            {
+                tokens = TokenizeLine(isEmpty ? "\u266A" : line.Text);
+            }
+
+            if (tokens is not null)
+            {
+                runs = new Run[tokens.Length];
+                for (int w = 0; w < tokens.Length; w++)
+                {
+                    Run run = new() { Text = tokens[w] };
                     runs[w] = run;
                     text.Inlines.Add(run);
                 }
@@ -353,60 +399,10 @@ public sealed partial class LyricsView : UserControl
                 };
             }
 
-            // Slim vertical level bar on the left edge of the glass plate (line progress).
-            ScaleTransform progressScale = new() { ScaleY = 0 };
-            Border progressGlow = new()
-            {
-                Width = 7,
-                CornerRadius = new CornerRadius(3.5),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Background = _brushBarGlow,
-                Opacity = 0.55
-            };
-            Border progressFill = new()
-            {
-                Width = 3,
-                CornerRadius = new CornerRadius(1.5),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Background = _brushBarFill
-            };
-            Grid progressFillHost = new()
-            {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                RenderTransformOrigin = new Point(0.5, 0),
-                RenderTransform = progressScale
-            };
-            progressFillHost.Children.Add(progressGlow);
-            progressFillHost.Children.Add(progressFill);
-
-            Border progressTrack = new()
-            {
-                Width = 3,
-                CornerRadius = new CornerRadius(1.5),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Background = _brushBarTrack
-            };
-
-            Grid progress = new()
-            {
-                Width = 8,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Margin = new Thickness(12, 11, 0, 11),
-                Opacity = 0,
-                IsHitTestVisible = false
-            };
-            progress.Children.Add(progressTrack);
-            progress.Children.Add(progressFillHost);
-
             StackPanel inner = new()
             {
                 Spacing = 4,
-                Padding = new Thickness(30, 5, 30, 8),
+                Padding = new Thickness(30, 6, 30, 6),
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             inner.Children.Add(text);
@@ -433,7 +429,6 @@ public sealed partial class LyricsView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             lineContainer.Children.Add(pill);
-            lineContainer.Children.Add(progress);
             lineContainer.Children.Add(inner);
 
             StackPanel root = new()
@@ -450,16 +445,12 @@ public sealed partial class LyricsView : UserControl
                 Pill = pill,
                 Text = text,
                 TranslationText = translation,
-                Progress = progress,
-                ProgressTrack = progressTrack,
-                ProgressFill = progressFill,
-                ProgressGlow = progressGlow,
-                ProgressScale = progressScale,
                 Runs = runs,
                 Words = words,
                 IsEmpty = isEmpty
             };
-            if (words is { Count: > 0 })
+            BuildTokenMetrics(lv);
+            if (runs is not null)
             {
                 RebuildRunBrushes(lv);
             }
@@ -485,27 +476,37 @@ public sealed partial class LyricsView : UserControl
         }
     }
 
-    private void RebuildRunBrushes(LineVisual lv)
+    private static void BuildTokenMetrics(LineVisual lv)
     {
-        IReadOnlyList<LyricWord> words = lv.Words!;
-        int count = words.Count;
+        if (lv.Runs is null) return;
+
+        int count = lv.Runs.Length;
         double[] weights = new double[count];
-        double total = 0;
+        double[] cumulative = new double[count + 1];
         for (int i = 0; i < count; i++)
         {
-            weights[i] = Math.Max(EstimateTextWidth(words[i].Text), 0.1);
-            total += weights[i];
+            double weight = Math.Max(EstimateTextWidth(lv.Runs[i].Text), 0.1);
+            weights[i] = weight;
+            cumulative[i + 1] = cumulative[i] + weight;
         }
 
+        lv.TokenWeights = weights;
+        lv.TokenCum = cumulative;
+    }
+
+    private void RebuildRunBrushes(LineVisual lv)
+    {
+        double[] weights = lv.TokenWeights!;
+        double[] cumulative = lv.TokenCum!;
+        int count = weights.Length;
+        double total = cumulative[count];
         if (total <= 0) total = 1;
 
         SolidColorBrush[] brushes = new SolidColorBrush[count];
-        double cumulative = 0;
         for (int i = 0; i < count; i++)
         {
-            double center = (cumulative + weights[i] / 2) / total;
+            double center = (cumulative[i] + weights[i] / 2) / total;
             brushes[i] = new SolidColorBrush(BlendColor(_accent1, _accent2, center));
-            cumulative += weights[i];
         }
 
         lv.RunBrushes = brushes;
@@ -518,7 +519,6 @@ public sealed partial class LyricsView : UserControl
             LineVisual lv = _lines[i];
             if (_activeIndex >= 0 && i == _activeIndex)
             {
-                lv.WordIndex = -1;
                 ApplyActiveHighlight(lv);
             }
             else
@@ -541,18 +541,16 @@ public sealed partial class LyricsView : UserControl
             lv.TranslationText.Foreground = _brushTranslationActive;
         }
 
-        if (lv.Words is { Count: > 0 })
+        // The whole line waits in the unsung color; the first progress update paints the
+        // left-to-right color fill over its tokens.
+        lv.TokenIndex = -1;
+        lv.Text.Foreground = _brushUnsung;
+        if (lv.Runs is not null)
         {
-            lv.Text.Foreground = _brushUnsung;
-            for (int i = 0; i < lv.Runs!.Length; i++)
+            for (int i = 0; i < lv.Runs.Length; i++)
             {
                 lv.Runs[i].Foreground = _brushUnsung;
             }
-        }
-        else
-        {
-            // Line-level mode: the whole active line gets the luminous gradient sweep.
-            lv.Text.Foreground = _brushActiveText;
         }
     }
 
@@ -561,6 +559,7 @@ public sealed partial class LyricsView : UserControl
         if (_isStatic) return;
 
         Brush brush = isPast ? _brushPast : _brushUpcoming;
+        lv.TokenIndex = -1;
         lv.Text.Foreground = brush;
         if (lv.TranslationText is not null)
         {
@@ -836,6 +835,7 @@ public sealed partial class LyricsView : UserControl
 
         _pendingSnap = false;
         TimeSpan position = GetPosition();
+        ResetSmooth(position);
         int index = _document.FindLineIndex(position);
         if (index != _activeIndex)
         {
@@ -855,6 +855,40 @@ public sealed partial class LyricsView : UserControl
         }
     }
 
+    private void ResetSmooth(TimeSpan position)
+    {
+        _smoothMs = position.TotalMilliseconds;
+        _hasSmooth = true;
+        _lastTickMs = 0;
+    }
+
+    /// <summary>
+    /// The player clock arrives in coarse steps (VLC reports roughly every 250 ms). Easing the
+    /// displayed clock toward it turns those steps into a continuous sweep for the color fill.
+    /// Large jumps (seek, track change) snap immediately.
+    /// </summary>
+    private TimeSpan SmoothPosition(TimeSpan raw)
+    {
+        long now = Environment.TickCount64;
+        double dt = _lastTickMs == 0 ? TimerIntervalMs : Math.Clamp(now - _lastTickMs, 1, 120);
+        _lastTickMs = now;
+
+        double target = raw.TotalMilliseconds;
+        if (!_hasSmooth || Math.Abs(target - _smoothMs) > SmoothSnapMs)
+        {
+            _smoothMs = target;
+            _hasSmooth = true;
+        }
+        else
+        {
+            double alpha = 1 - Math.Exp(-dt / SmoothTauMs);
+            _smoothMs += (target - _smoothMs) * alpha;
+            if (Math.Abs(target - _smoothMs) > SmoothSnapMs) _smoothMs = target;
+        }
+
+        return TimeSpan.FromMilliseconds(_smoothMs);
+    }
+
     private void TransitionTo(int newIndex, bool animate)
     {
         int old = _activeIndex;
@@ -870,9 +904,6 @@ public sealed partial class LyricsView : UserControl
         {
             LineVisual oldView = _lines[old];
             ResetLineHighlight(oldView, isPast: newIndex > old);
-            oldView.Progress.Opacity = 0;
-            oldView.ProgressScale.ScaleY = 0;
-            oldView.WordIndex = -1;
             AnimatePill(oldView, show: false, animate);
         }
 
@@ -880,9 +911,6 @@ public sealed partial class LyricsView : UserControl
         {
             LineVisual newView = _lines[newIndex];
             ApplyActiveHighlight(newView);
-            newView.WordIndex = -1;
-            newView.ProgressScale.ScaleY = 0;
-            newView.Progress.Opacity = _isStatic ? 0 : 1;
             AnimatePill(newView, show: !_isStatic, animate);
         }
 
@@ -963,26 +991,23 @@ public sealed partial class LyricsView : UserControl
         if (_activeIndex < 0 || _activeIndex >= _lines.Count) return;
 
         LineVisual lv = _lines[_activeIndex];
+        if (lv.Runs is null) return;
+
         long positionMs = (long)position.TotalMilliseconds;
         long lineStartMs = lv.Line.TimestampMs;
         long lineEndMs = GetLineEndMs(_activeIndex);
-
         bool hasProgress = lineEndMs > lineStartMs;
         double progress = hasProgress
             ? Math.Clamp((positionMs - lineStartMs) / (double)(lineEndMs - lineStartMs), 0, 1)
             : 0;
 
-        double barOpacity = hasProgress ? 1 : 0;
-        if (Math.Abs(lv.Progress.Opacity - barOpacity) > 0.001)
-        {
-            lv.Progress.Opacity = barOpacity;
-        }
-
-        lv.ProgressScale.ScaleY = progress;
-
-        if (lv.Words is { Count: > 0 } && lv.Runs is not null)
+        if (lv.Words is { Count: > 0 })
         {
             UpdateWordHighlight(lv, position);
+        }
+        else
+        {
+            UpdateTokenHighlight(lv, progress);
         }
     }
 
@@ -1001,6 +1026,26 @@ public sealed partial class LyricsView : UserControl
         }
 
         return line.TimestampMs + 4000;
+    }
+
+    /// <summary>
+    /// Sets up the shared wipe brush for the token currently being sung. Everything left of the
+    /// edge is filled with the token color brightening toward a luminous leading edge, while
+    /// everything to the right stays in the unsung color.
+    /// </summary>
+    private void UpdateWipeBrush(Color tokenColor, double edge)
+    {
+        edge = Math.Clamp(edge, 0, 1);
+        _wipeStop0.Color = tokenColor;
+        _wipeStop1.Color = tokenColor;
+        _wipeStop2.Color = BlendColor(tokenColor, Colors.White, 0.62);
+        _wipeStop3.Color = _brushUnsung.Color;
+        _wipeStop4.Color = _brushUnsung.Color;
+        _wipeStop0.Offset = 0;
+        _wipeStop1.Offset = Math.Clamp(edge - 0.30, 0, 1);
+        _wipeStop2.Offset = edge;
+        _wipeStop3.Offset = Math.Min(1, edge + 0.045);
+        _wipeStop4.Offset = 1;
     }
 
     private void UpdateWordHighlight(LineVisual lv, TimeSpan position)
@@ -1037,7 +1082,7 @@ public sealed partial class LyricsView : UserControl
             }
         }
 
-        int previous = lv.WordIndex;
+        int previous = lv.TokenIndex;
         if (wordIndex != previous)
         {
             if (wordIndex == previous + 1 && previous >= 0)
@@ -1057,27 +1102,69 @@ public sealed partial class LyricsView : UserControl
                 }
             }
 
-            if (wordIndex >= 0)
-            {
-                Color wordColor = colors[wordIndex].Color;
-                _wipeStop0.Color = wordColor;
-                _wipeStop1.Color = wordColor;
-                _wipeStop2.Color = BlendColor(wordColor, Colors.White, 0.55);
-                _wipeStop3.Color = _brushUnsung.Color;
-                _wipeStop4.Color = _brushUnsung.Color;
-            }
-
-            lv.WordIndex = wordIndex;
+            lv.TokenIndex = wordIndex;
         }
 
         if (wordIndex >= 0)
         {
-            double edge = Math.Clamp(fraction, 0, 1);
-            _wipeStop0.Offset = 0;
-            _wipeStop1.Offset = Math.Clamp(edge - 0.35, 0, 1);
-            _wipeStop2.Offset = edge;
-            _wipeStop3.Offset = Math.Min(1, edge + 0.035);
-            _wipeStop4.Offset = 1;
+            UpdateWipeBrush(colors[wordIndex].Color, fraction);
+        }
+    }
+
+    /// <summary>
+    /// Line-level fill for plain (non word-timed) lyrics. Progress is mapped onto the estimated
+    /// widths of the line's tokens; finished tokens keep their solid accent color, the token
+    /// under the play head is wiped with the luminous edge, and later tokens stay unsung.
+    /// </summary>
+    private void UpdateTokenHighlight(LineVisual lv, double progress)
+    {
+        Run[] runs = lv.Runs!;
+        SolidColorBrush[] colors = lv.RunBrushes!;
+        double[] weights = lv.TokenWeights!;
+        double[] cumulative = lv.TokenCum!;
+        int count = runs.Length;
+        double total = cumulative[count];
+        if (total <= 0) return;
+
+        progress = Math.Clamp(progress, 0, 1);
+        int tokenIndex;
+        double fraction = 0;
+        if (progress <= 0)
+        {
+            tokenIndex = -1;
+        }
+        else if (progress >= 1)
+        {
+            tokenIndex = count;
+        }
+        else
+        {
+            double pos = progress * total;
+            tokenIndex = 0;
+            while (tokenIndex < count - 1 && pos >= cumulative[tokenIndex + 1])
+            {
+                tokenIndex++;
+            }
+
+            double span = weights[tokenIndex];
+            fraction = span > 0 ? Math.Clamp((pos - cumulative[tokenIndex]) / span, 0, 1) : 1;
+        }
+
+        if (tokenIndex != lv.TokenIndex)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                runs[i].Foreground = i < tokenIndex
+                    ? colors[i]
+                    : (i == tokenIndex ? _brushWipe : _brushUnsung);
+            }
+
+            lv.TokenIndex = tokenIndex;
+        }
+
+        if (tokenIndex >= 0 && tokenIndex < count)
+        {
+            UpdateWipeBrush(colors[tokenIndex].Color, fraction);
         }
     }
 
@@ -1164,7 +1251,7 @@ public sealed partial class LyricsView : UserControl
             return;
         }
 
-        TimeSpan position = GetPosition();
+        TimeSpan position = SmoothPosition(GetPosition());
         int index = _document.FindLineIndex(position);
         if (index != _activeIndex)
         {
@@ -1183,18 +1270,15 @@ public sealed partial class LyricsView : UserControl
         public required Border Pill { get; init; }
         public required TextBlock Text { get; init; }
         public TextBlock? TranslationText { get; init; }
-        public required Grid Progress { get; init; }
-        public required Border ProgressTrack { get; init; }
-        public required Border ProgressFill { get; init; }
-        public required Border ProgressGlow { get; init; }
-        public required ScaleTransform ProgressScale { get; init; }
         public required bool IsEmpty { get; init; }
         public Run[]? Runs { get; init; }
         public IReadOnlyList<LyricWord>? Words { get; init; }
+        public double[]? TokenWeights { get; set; }
+        public double[]? TokenCum { get; set; }
         public SolidColorBrush[]? RunBrushes { get; set; }
         public Visual? RootVisual { get; set; }
         public int Bucket { get; set; } = -1;
-        public int WordIndex { get; set; } = -1;
+        public int TokenIndex { get; set; } = -1;
         public double CenterY { get; set; }
     }
 }
