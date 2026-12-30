@@ -40,6 +40,7 @@ sealed partial class App : Application
     private readonly IServiceProvider _services;
     private readonly ILogger<App> _logger;
     private readonly ITelemetryService _telemetryService;
+    private DesktopLyricsService? _desktopLyrics;
 
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
@@ -157,6 +158,7 @@ sealed partial class App : Application
         ServiceHelpers.PopulateCoreServices(services);
         services.AddLivelyWallpaperServices();
         services.AddSingleton<ITelemetryService, SentryTelemetryService>();
+        services.AddSingleton<DesktopLyricsService>();
         services.AddLogging(builder =>
         {
 #if DEBUG
@@ -314,6 +316,7 @@ sealed partial class App : Application
 
         // Ensure the current window is active
         Window.Current.Activate();
+        _desktopLyrics = _services.GetRequiredService<DesktopLyricsService>();
 
 #if DEBUG
         if (System.Diagnostics.Debugger.IsAttached)

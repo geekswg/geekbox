@@ -17,6 +17,12 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     private const string ControlsHideDelayKey = "Player/ControlsHideDelay";
     private const string ShowChaptersKey = "Player/ShowChapters";
     private const string ShowLyricsKey = "Player/ShowLyrics";
+    private const string LyricsFontSizeKey = "Player/Lyrics/FontSize";
+    private const string ShowLyricsTranslationKey = "Player/Lyrics/ShowTranslation";
+    private const string DesktopLyricsEnabledKey = "Player/DesktopLyrics/Enabled";
+    private const string DesktopLyricsFontSizeKey = "Player/DesktopLyrics/FontSize";
+    private const string DesktopLyricsBackgroundOpacityKey = "Player/DesktopLyrics/BackgroundOpacity";
+    private const string DesktopLyricsPositionKey = "Player/DesktopLyrics/Position";
     private const string PersistentShowRemainingTimeKey = "Values/ShowRemainingTime";
     private const string RewindStepKey = "Player/RewindStep";
     private const string FastForwardStepKey = "Player/FastForwardStep";
@@ -64,6 +70,43 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     {
         get => Get(ShowLyricsKey, true);
         set => Set(ShowLyricsKey, value);
+    }
+
+    public int LyricsFontSize
+    {
+        get => Get(LyricsFontSizeKey, 25);
+        set => Set(LyricsFontSizeKey, value);
+    }
+
+    public bool ShowLyricsTranslation
+    {
+        get => Get(ShowLyricsTranslationKey, true);
+        set => Set(ShowLyricsTranslationKey, value);
+    }
+
+    public bool DesktopLyricsEnabled
+    {
+        get => Get(DesktopLyricsEnabledKey, false);
+        set => Set(DesktopLyricsEnabledKey, value);
+    }
+
+    public int DesktopLyricsFontSize
+    {
+        get => Get(DesktopLyricsFontSizeKey, 34);
+        set => Set(DesktopLyricsFontSizeKey, value);
+    }
+
+    public int DesktopLyricsBackgroundOpacity
+    {
+        get => Get(DesktopLyricsBackgroundOpacityKey, 45);
+        set => Set(DesktopLyricsBackgroundOpacityKey, value);
+    }
+
+    /// <summary>0 = bottom, 1 = top, 2 = center.</summary>
+    public int DesktopLyricsPosition
+    {
+        get => Get(DesktopLyricsPositionKey, 0);
+        set => Set(DesktopLyricsPositionKey, value);
     }
 
     public bool ShowRemainingTime

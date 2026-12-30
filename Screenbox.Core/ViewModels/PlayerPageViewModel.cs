@@ -61,6 +61,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     public partial bool HasLyrics { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLyricsVisible)), NotifyPropertyChangedFor(nameof(IsLyricsHintVisible))]
     public partial bool ShowLyrics { get; set; }
+    [ObservableProperty] public partial bool IsDesktopLyricsEnabled { get; set; }
     [ObservableProperty] public partial int CurrentLyricIndex { get; set; } = -1;
     [ObservableProperty] public partial string CurrentLyricText { get; set; } = string.Empty;
     [ObservableProperty] public partial string PreviousLyricText { get; set; } = string.Empty;
@@ -184,6 +185,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
         _playerContext = playerContext;
         _mediaFactory = mediaFactory;
         ShowLyrics = _playerSettings.ShowLyrics;
+        IsDesktopLyricsEnabled = _playerSettings.DesktopLyricsEnabled;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _openingTimer = _dispatcherQueue.CreateTimer();
         _controlsVisibilityTimer = _dispatcherQueue.CreateTimer();
@@ -213,6 +215,13 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
         Messenger.Register<VisualizerChangedMessage>(this);
         Messenger.Register<PropertyChangedMessage<NavigationViewDisplayMode>>(this);
         Messenger.Register<PropertyChangedMessage<WindowViewMode>>(this);
+        Messenger.Register<SettingChangedMessage<PlayerSettingsContext, bool>>(this, (_, m) =>
+        {
+            if (m.PropertyName == nameof(PlayerSettingsContext.DesktopLyricsEnabled))
+            {
+                IsDesktopLyricsEnabled = m.NewValue;
+            }
+        });
     }
 
     public async void Receive(DragDropMessage message)
@@ -863,6 +872,14 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
         _playerSettings.ShowLyrics = ShowLyrics;
     }
 
+    partial void OnIsDesktopLyricsEnabledChanged(bool value)
+    {
+        if (_playerSettings.DesktopLyricsEnabled != value)
+        {
+            _playerSettings.DesktopLyricsEnabled = value;
+        }
+    }
+
     /// <summary>
     /// Manual fallback: lets the user pick an .lrc file for the currently playing music.
     /// </summary>
@@ -959,6 +976,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
         _lyrics = document;
         LyricsDocument = document;
         HasLyrics = document is not null;
+        Messenger.Send(new LyricsDocumentChangedMessage(document));
         CurrentLyricIndex = -1;
         CurrentLyricText = string.Empty;
         PreviousLyricText = string.Empty;

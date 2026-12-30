@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using CommunityToolkit.Mvvm.Messaging;
+using Screenbox.Core.Contexts;
+using Screenbox.Core.Messages;
 using Screenbox.Core.Models;
 using Windows.Foundation;
 using Windows.System;
@@ -12,7 +15,6 @@ using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Documents;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
 
 namespace Screenbox.Controls;
 
@@ -23,13 +25,13 @@ namespace Screenbox.Controls;
 /// switches to word-by-word karaoke highlighting automatically; otherwise it falls back
 /// to line-level highlighting. In both modes the sung part of the active line fills from
 /// left to right with a luminous color sweep and a glowing leading edge. Bilingual
-/// documents show the translation under the original line.
+/// documents show the translation under the original line. The control has no background,
+/// border or scrim of its own so it blends directly into the player page.
 /// </summary>
 public sealed partial class LyricsView : UserControl
 {
     private const double LineMaxWidth = 560;
-    private const double BaseFontSize = 25;
-    private const double TranslationFontSize = 17;
+    private const double DefaultFontSize = 25;
     private const int MaxBucket = 5;
     private const int TimerIntervalMs = 16;
     private const double SmoothTauMs = 55;
@@ -40,12 +42,6 @@ public sealed partial class LyricsView : UserControl
     {
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalAlignment = VerticalAlignment.Stretch
-    };
-    private readonly Border _scrim = new()
-    {
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-        VerticalAlignment = VerticalAlignment.Stretch,
-        IsHitTestVisible = false
     };
     private readonly StackPanel _host = new()
     {
@@ -76,15 +72,12 @@ public sealed partial class LyricsView : UserControl
     private CubicBezierEasingFunction? _easeScroll;
 
     // Shared brushes. Objects are created once and only their colors are mutated on theme changes.
-    private readonly LinearGradientBrush _brushScrim = new() { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
     private readonly SolidColorBrush _brushUnsung = new();
     private readonly SolidColorBrush _brushUpcoming = new();
     private readonly SolidColorBrush _brushPast = new();
     private readonly SolidColorBrush _brushStatic = new();
     private readonly SolidColorBrush _brushTranslation = new();
     private readonly SolidColorBrush _brushTranslationActive = new();
-    private readonly LinearGradientBrush _brushPillBackground = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-    private readonly LinearGradientBrush _brushPillBorder = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private readonly LinearGradientBrush _brushWipe = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private GradientStop _wipeStop0 = new();
     private GradientStop _wipeStop1 = new();
@@ -93,6 +86,9 @@ public sealed partial class LyricsView : UserControl
     private GradientStop _wipeStop4 = new();
     private Color _accent1;
     private Color _accent2;
+    private double _baseFontSize = DefaultFontSize;
+    private double _translationFontSize = DefaultFontSize * 0.68;
+    private bool _showTranslation = true;
 
     /// <summary>
     /// Returns the current playback position. Polled from the UI thread by the animation timer.
@@ -107,9 +103,7 @@ public sealed partial class LyricsView : UserControl
         CreateBrushes();
         ApplyPalette();
 
-        _scrim.Background = _brushScrim;
         Root.Children.Add(_wrapper);
-        _wrapper.Children.Add(_scrim);
         _wrapper.Children.Add(_host);
 
         Loaded += OnLoaded;
@@ -118,6 +112,44 @@ public sealed partial class LyricsView : UserControl
         LayoutUpdated += OnLayoutUpdated;
         ActualThemeChanged += OnActualThemeChanged;
         RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityPropertyChanged);
+        WeakReferenceMessenger.Default.Register<SettingChangedMessage<PlayerSettingsContext, bool>>(this, (_, m) =>
+        {
+            if (m.PropertyName is nameof(PlayerSettingsContext.ShowLyricsTranslation))
+            {
+                SetAppearance(m.Context.LyricsFontSize, m.Context.ShowLyricsTranslation);
+            }
+        });
+        WeakReferenceMessenger.Default.Register<SettingChangedMessage<PlayerSettingsContext, int>>(this, (_, m) =>
+        {
+            if (m.PropertyName is nameof(PlayerSettingsContext.LyricsFontSize))
+            {
+                SetAppearance(m.Context.LyricsFontSize, m.Context.ShowLyricsTranslation);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Applies user-adjustable lyrics appearance without rebuilding the active line state.
+    /// </summary>
+    public void SetAppearance(int fontSize, bool showTranslation)
+    {
+        _baseFontSize = Math.Clamp(fontSize, 18, 44);
+        _translationFontSize = Math.Max(13, _baseFontSize * 0.68);
+        _showTranslation = showTranslation;
+
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            LineVisual lv = _lines[i];
+            lv.Text.FontSize = _isStatic ? Math.Min(_baseFontSize, 22) : _baseFontSize;
+            if (lv.TranslationText is not null)
+            {
+                lv.TranslationText.FontSize = _translationFontSize;
+                lv.TranslationText.Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        _metricsDirty = true;
+        InvalidateMeasure();
     }
 
     /// <summary>
@@ -135,9 +167,6 @@ public sealed partial class LyricsView : UserControl
 
     private void CreateBrushes()
     {
-        AddStops(_brushScrim, 5);
-        AddStops(_brushPillBackground, 3);
-        AddStops(_brushPillBorder, 2);
         AddStops(_brushWipe, 5);
         _wipeStop0 = _brushWipe.GradientStops[0];
         _wipeStop1 = _brushWipe.GradientStops[1];
@@ -163,51 +192,25 @@ public sealed partial class LyricsView : UserControl
 
     private void ApplyPalette()
     {
-        // Lyrics always sit on top of media artwork (blurred cover / video), so the palette stays
-        // in the "on-media" dark style regardless of the app theme: a dark focus band keeps light
-        // text readable even on very bright artwork.
+        // Lyrics float directly on the player's own blurred artwork / dark background with
+        // no scrim, border or capsule of their own, so the palette stays in the "on-media"
+        // dark style regardless of the app theme.
         _accent1 = Color.FromArgb(0xFF, 0x5F, 0xD8, 0xFF);
         _accent2 = Color.FromArgb(0xFF, 0xA7, 0x8B, 0xFF);
 
         _brushStatic.Color = Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF);
-        _brushUnsung.Color = Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF);
-        _brushUpcoming.Color = Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF);
-        _brushPast.Color = Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF);
+        _brushUnsung.Color = Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF);
+        _brushUpcoming.Color = Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF);
+        _brushPast.Color = Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF);
 
-        // A soft focus band keeps the lyrics readable on top of bright or busy artwork.
-        Color scrimColor = Colors.Black;
-        SetStop(_brushScrim, 0, 0.0, WithAlpha(scrimColor, 0x00));
-        SetStop(_brushScrim, 1, 0.20, WithAlpha(scrimColor, 0x52));
-        SetStop(_brushScrim, 2, 0.5, WithAlpha(scrimColor, 0x9E));
-        SetStop(_brushScrim, 3, 0.80, WithAlpha(scrimColor, 0x52));
-        SetStop(_brushScrim, 4, 1.0, WithAlpha(scrimColor, 0x00));
-
-        _brushTranslation.Color = Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF);
+        _brushTranslation.Color = Color.FromArgb(0xA8, 0xFF, 0xFF, 0xFF);
         _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.62);
-
-        SetStop(_brushPillBackground, 0, 0, WithAlpha(_accent1, 0x30));
-        SetStop(_brushPillBackground, 1, 0.55, WithAlpha(_accent2, 0x22));
-        SetStop(_brushPillBackground, 2, 1, WithAlpha(_accent2, 0x0E));
-
-        SetStop(_brushPillBorder, 0, 0, WithAlpha(_accent1, 0x7A));
-        SetStop(_brushPillBorder, 1, 1, WithAlpha(_accent2, 0x3C));
 
         SetStop(_brushWipe, 0, 0, _accent1);
         SetStop(_brushWipe, 1, 0, _accent1);
         SetStop(_brushWipe, 2, 0, _accent1);
         SetStop(_brushWipe, 3, 0.035, _brushUnsung.Color);
         SetStop(_brushWipe, 4, 1, _brushUnsung.Color);
-
-        for (int i = 0; i < _lines.Count; i++)
-        {
-            LineVisual lv = _lines[i];
-            lv.Pill.Background = _brushPillBackground;
-            lv.Pill.BorderBrush = _brushPillBorder;
-            if (lv.Runs is not null)
-            {
-                RebuildRunBrushes(lv);
-            }
-        }
 
         ReapplyHighlights();
     }
@@ -321,11 +324,9 @@ public sealed partial class LyricsView : UserControl
         if (_document is null || _document.Lines.Count == 0)
         {
             _isStatic = false;
-            _scrim.Visibility = Visibility.Collapsed;
             return;
         }
 
-        _scrim.Visibility = Visibility.Visible;
         _isStatic = _document.Lines.Count == 1 && !_document.Lines[0].HasWordTiming;
 
         for (int i = 0; i < _document.Lines.Count; i++)
@@ -339,7 +340,7 @@ public sealed partial class LyricsView : UserControl
             {
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = _isStatic ? 20 : BaseFontSize,
+                FontSize = _isStatic ? Math.Min(_baseFontSize, 22) : _baseFontSize,
                 FontWeight = FontWeights.SemiBold,
                 MaxWidth = LineMaxWidth,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -388,8 +389,9 @@ public sealed partial class LyricsView : UserControl
                     Text = line.Translation,
                     TextAlignment = TextAlignment.Center,
                     TextWrapping = TextWrapping.Wrap,
-                    FontSize = TranslationFontSize,
+                    FontSize = _translationFontSize,
                     FontWeight = FontWeights.Normal,
+                    Visibility = _showTranslation ? Visibility.Visible : Visibility.Collapsed,
                     MaxWidth = LineMaxWidth,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -402,7 +404,7 @@ public sealed partial class LyricsView : UserControl
             StackPanel inner = new()
             {
                 Spacing = 4,
-                Padding = new Thickness(30, 6, 30, 6),
+                Padding = new Thickness(20, 6, 20, 6),
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             inner.Children.Add(text);
@@ -411,24 +413,10 @@ public sealed partial class LyricsView : UserControl
                 inner.Children.Add(translation);
             }
 
-            // The glowing glass plate sits behind the text so it can fade independently of the line.
-            Border pill = new()
-            {
-                CornerRadius = new CornerRadius(20),
-                BorderThickness = new Thickness(1),
-                Background = _brushPillBackground,
-                BorderBrush = _brushPillBorder,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Opacity = 0,
-                IsHitTestVisible = false
-            };
-
             Grid lineContainer = new()
             {
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            lineContainer.Children.Add(pill);
             lineContainer.Children.Add(inner);
 
             StackPanel root = new()
@@ -442,7 +430,6 @@ public sealed partial class LyricsView : UserControl
             {
                 Line = line,
                 Root = root,
-                Pill = pill,
                 Text = text,
                 TranslationText = translation,
                 Runs = runs,
@@ -767,33 +754,6 @@ public sealed partial class LyricsView : UserControl
         _hostVisual.StartAnimation("Translation.Y", animation);
     }
 
-    private void AnimatePill(LineVisual lv, bool show, bool animate)
-    {
-        if (_isStatic)
-        {
-            lv.Pill.Opacity = 0;
-            return;
-        }
-
-        if (!animate)
-        {
-            lv.Pill.Opacity = show ? 1 : 0;
-            return;
-        }
-
-        DoubleAnimation animation = new()
-        {
-            To = show ? 1 : 0,
-            Duration = TimeSpan.FromMilliseconds(show ? 360 : 220),
-            EasingFunction = show ? new CubicEase { EasingMode = EasingMode.EaseOut } : null
-        };
-        Storyboard storyboard = new();
-        Storyboard.SetTarget(animation, lv.Pill);
-        Storyboard.SetTargetProperty(animation, "Opacity");
-        storyboard.Children.Add(animation);
-        storyboard.Begin();
-    }
-
     private void PlayEntrance()
     {
         if (!EnsureComposition() || _wrapperVisual is null || _compositor is null) return;
@@ -904,14 +864,12 @@ public sealed partial class LyricsView : UserControl
         {
             LineVisual oldView = _lines[old];
             ResetLineHighlight(oldView, isPast: newIndex > old);
-            AnimatePill(oldView, show: false, animate);
         }
 
         if (newIndex >= 0 && newIndex < _lines.Count)
         {
             LineVisual newView = _lines[newIndex];
             ApplyActiveHighlight(newView);
-            AnimatePill(newView, show: !_isStatic, animate);
         }
 
         UpdateBuckets(newIndex, animate);
@@ -1267,7 +1225,6 @@ public sealed partial class LyricsView : UserControl
     {
         public required LyricLine Line { get; init; }
         public required StackPanel Root { get; init; }
-        public required Border Pill { get; init; }
         public required TextBlock Text { get; init; }
         public TextBlock? TranslationText { get; init; }
         public required bool IsEmpty { get; init; }

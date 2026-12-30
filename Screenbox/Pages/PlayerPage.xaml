@@ -668,6 +668,23 @@
                             Glyph="&#xE8D6;" />
                     </ToggleButton>
 
+                    <ToggleButton
+                        x:Name="DesktopLyricsButton"
+                        Width="44"
+                        Height="44"
+                        Margin="{StaticResource PlayerTitleBarButtonMargin}"
+                        Padding="0"
+                        AutomationProperties.Name="桌面歌词"
+                        IsChecked="{x:Bind ViewModel.IsDesktopLyricsEnabled, Mode=TwoWay}"
+                        Style="{StaticResource SubtleToggleButtonStyle}"
+                        ToolTipService.ToolTip="桌面歌词"
+                        Visibility="Collapsed">
+                        <FontIcon
+                            FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                            FontSize="20"
+                            Glyph="&#xE7A4;" />
+                    </ToggleButton>
+
                     <Button
                         x:Name="LoadLyricsButton"
                         Width="44"

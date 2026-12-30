@@ -52,6 +52,10 @@ public sealed partial class SettingsPageViewModel : ObservableRecipient
 
     public IReadOnlyList<int> PlayerControlsHideDelayOptions { get; } = new[] { 1, 2, 3, 4, 5 };
 
+    public IReadOnlyList<int> LyricsFontSizeOptions { get; } = new[] { 20, 24, 28, 32, 36, 40 };
+
+    public IReadOnlyList<int> DesktopLyricsFontSizeOptions { get; } = new[] { 24, 28, 32, 36, 42, 48 };
+
     public IReadOnlyList<PlaybackActionKind> GestureOptions { get; } = Enum.GetValues<PlaybackActionKind>();
 
     private static readonly int[] _volumeOptions = [100, 125, 150, 200];

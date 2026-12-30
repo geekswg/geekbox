@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.WinUI;
 using Screenbox.Controls;
 using Screenbox.Converters;
+using Screenbox.Core.Contexts;
 using Screenbox.Core.Enums;
 using Screenbox.Core.ViewModels;
 using Screenbox.Helpers;
@@ -50,6 +51,8 @@ public sealed partial class PlayerPage : Page
 
         LyricsView.PositionProvider = () => ViewModel.LyricPosition;
         LyricsView.SetDocument(ViewModel.LyricsDocument);
+        PlayerSettingsContext playerSettings = Ioc.Default.GetRequiredService<PlayerSettingsContext>();
+        LyricsView.SetAppearance(playerSettings.LyricsFontSize, playerSettings.ShowLyricsTranslation);
 
         ViewModel.PropertyChanged += ViewModelOnPropertyChanged;
         AlbumArtImage.RegisterPropertyChangedCallback(ImageBrush.ImageSourceProperty, AlbumArtImageOnSourceChanged);
@@ -344,6 +347,7 @@ public sealed partial class PlayerPage : Page
             ? Visibility.Visible
             : Visibility.Collapsed;
         LyricsButton.Visibility = LivelyOptionsButton.Visibility;
+        DesktopLyricsButton.Visibility = LivelyOptionsButton.Visibility;
         LoadLyricsButton.Visibility = LivelyOptionsButton.Visibility;
     }
 
