@@ -19,6 +19,7 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     private const string ShowLyricsKey = "Player/ShowLyrics";
     private const string LyricsFontSizeKey = "Player/Lyrics/FontSize";
     private const string ShowLyricsTranslationKey = "Player/Lyrics/ShowTranslation";
+    private const string LyricsOffsetMsKey = "Player/Lyrics/OffsetMs";
     private const string DesktopLyricsEnabledKey = "Player/DesktopLyrics/Enabled";
     private const string DesktopLyricsFontSizeKey = "Player/DesktopLyrics/FontSize";
     private const string DesktopLyricsBackgroundOpacityKey = "Player/DesktopLyrics/BackgroundOpacity";
@@ -82,6 +83,16 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     {
         get => Get(ShowLyricsTranslationKey, true);
         set => Set(ShowLyricsTranslationKey, value);
+    }
+
+    /// <summary>
+    /// Manual timing correction in milliseconds (-5000..+5000) applied to all lyric views.
+    /// Positive values make lyrics advance later; negative values make them advance earlier.
+    /// </summary>
+    public int LyricsOffsetMs
+    {
+        get => Get(LyricsOffsetMsKey, 0);
+        set => Set(LyricsOffsetMsKey, Math.Clamp(value, -5000, 5000));
     }
 
     public bool DesktopLyricsEnabled

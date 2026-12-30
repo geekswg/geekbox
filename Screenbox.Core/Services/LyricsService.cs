@@ -259,7 +259,7 @@ public sealed partial class LyricsService : ILyricsService
 
         lines = lines.OrderBy(static l => l.TimestampMs).ToList();
         lines = MergeTranslations(lines);
-        FinalizeWordEnds(lines);
+        FinalizeTimings(lines);
         return new LyricsDocument(lines, sourceName)
         {
             Title = title,
@@ -426,38 +426,139 @@ public sealed partial class LyricsService : ILyricsService
         translations.Add(candidate);
     }
 
+    private const int MinWordDurationMs = 140;
+    private const int MaxWordDurationMs = 900;
+    private const int MinLineDurationMs = 700;
+    private const int MaxLineDurationMs = 7000;
+    private const int DefaultTailLineMs = 4000;
+
     /// <summary>
-    /// Fills in the end time of each word. Word-level formats either provide durations
-    /// (YRC) or only start tags (Enhanced LRC); missing ends are derived from the next word or line.
+    /// Fills in missing word end times and computes a bounded "singing end" for every line.
+    /// Word-level formats either provide durations (YRC) or only start tags (Enhanced LRC).
+    /// Naively extending the final word to the next line's timestamp makes the karaoke sweep
+    /// crawl through long instrumental breaks, so the last word and plain lines get an
+    /// estimated duration capped well before the next line.
     /// </summary>
-    private static void FinalizeWordEnds(List<LyricLine> lines)
+    private static void FinalizeTimings(List<LyricLine> lines)
     {
         for (int i = 0; i < lines.Count; i++)
         {
             LyricLine line = lines[i];
-            if (line.Words is not { Count: > 0 } words) continue;
-
             TimeSpan nextLineTime = i + 1 < lines.Count ? lines[i + 1].Timestamp : TimeSpan.MaxValue;
-            TimeSpan fallbackEnd = nextLineTime != TimeSpan.MaxValue
+            TimeSpan cap = nextLineTime != TimeSpan.MaxValue
                 ? nextLineTime
-                : words[^1].Start + TimeSpan.FromSeconds(4);
+                : line.Timestamp + TimeSpan.FromMilliseconds(DefaultTailLineMs);
 
-            LyricWord[] fixedWords = new LyricWord[words.Count];
-            for (int w = 0; w < words.Count; w++)
+            if (line.Words is { Count: > 0 } words)
             {
-                LyricWord word = words[w];
-                TimeSpan end = word.End > word.Start
-                    ? word.End
-                    : (w + 1 < words.Count ? words[w + 1].Start : fallbackEnd);
+                LyricWord[] fixedWords = new LyricWord[words.Count];
+                for (int w = 0; w < words.Count; w++)
+                {
+                    LyricWord word = words[w];
+                    TimeSpan nextWordStart = w + 1 < words.Count ? words[w + 1].Start : cap;
+                    TimeSpan end;
+                    if (word.End > word.Start)
+                    {
+                        end = word.End;
+                    }
+                    else if (w + 1 < words.Count)
+                    {
+                        end = nextWordStart;
+                    }
+                    else
+                    {
+                        // Last word has no explicit end: estimate from this line's pace instead
+                        // of absorbing the whole instrumental gap before the next line.
+                        end = word.Start + EstimateLastWordDuration(words);
+                    }
 
-                if (w + 1 < words.Count && end > words[w + 1].Start) end = words[w + 1].Start;
-                if (i + 1 < lines.Count && end > nextLineTime && nextLineTime > word.Start) end = nextLineTime;
-                if (end < word.Start) end = word.Start;
-                fixedWords[w] = word with { End = end };
+                    if (end > nextWordStart) end = nextWordStart;
+                    if (end > cap) end = cap;
+                    if (end < word.Start) end = word.Start;
+                    fixedWords[w] = word with { End = end };
+                }
+
+                lines[i] = line with { Words = fixedWords, End = fixedWords[^1].End };
             }
-
-            lines[i] = line with { Words = fixedWords };
+            else
+            {
+                TimeSpan end = line.Timestamp + EstimateSungDuration(line.Text);
+                if (end > cap) end = cap;
+                lines[i] = line with { End = end };
+            }
         }
+    }
+
+    /// <summary>
+    /// Estimates how long the last word of a line is sung, using an explicit duration of a
+    /// preceding word when available and otherwise the spacing between word starts.
+    /// </summary>
+    private static TimeSpan EstimateLastWordDuration(IReadOnlyList<LyricWord> words)
+    {
+        for (int i = words.Count - 2; i >= 0; i--)
+        {
+            double explicitMs = (words[i].End - words[i].Start).TotalMilliseconds;
+            if (explicitMs is > 0 and < 3000)
+            {
+                return TimeSpan.FromMilliseconds(Math.Clamp(explicitMs, MinWordDurationMs, MaxWordDurationMs));
+            }
+        }
+
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < words.Count - 1; i++)
+        {
+            double step = (words[i + 1].Start - words[i].Start).TotalMilliseconds;
+            if (step is > 0 and < 3000)
+            {
+                sum += step;
+                count++;
+            }
+        }
+
+        double avg = count > 0 ? sum / count : 350;
+        return TimeSpan.FromMilliseconds(Math.Clamp(avg, MinWordDurationMs, MaxWordDurationMs));
+    }
+
+    /// <summary>
+    /// Estimates the singing duration of a plain (non word-timed) lyric line from its text,
+    /// so a long instrumental break is not filled at a crawling pace.
+    /// </summary>
+    private static TimeSpan EstimateSungDuration(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return TimeSpan.FromMilliseconds(400);
+
+        double ms = 0;
+        bool inLatinWord = false;
+        foreach (char c in text)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                inLatinWord = false;
+                ms += 60;
+            }
+            else if (c >= 0x2E80 || char.IsSurrogate(c))
+            {
+                inLatinWord = false;
+                ms += 270;
+            }
+            else if (char.IsPunctuation(c) || char.IsSymbol(c))
+            {
+                inLatinWord = false;
+                ms += 90;
+            }
+            else if (!inLatinWord)
+            {
+                inLatinWord = true;
+                ms += 210;
+            }
+            else
+            {
+                ms += 35;
+            }
+        }
+
+        return TimeSpan.FromMilliseconds(Math.Clamp(ms, MinLineDurationMs, MaxLineDurationMs));
     }
 
     private static TimeSpan ParseLrcTime(Match timestamp, TimeSpan offset)

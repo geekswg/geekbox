@@ -222,6 +222,13 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
                 IsDesktopLyricsEnabled = m.NewValue;
             }
         });
+        Messenger.Register<SettingChangedMessage<PlayerSettingsContext, int>>(this, (_, m) =>
+        {
+            if (m.PropertyName == nameof(PlayerSettingsContext.LyricsOffsetMs))
+            {
+                UpdateCurrentLyric(MediaPlayer?.Position ?? TimeSpan.Zero);
+            }
+        });
     }
 
     public async void Receive(DragDropMessage message)
@@ -1005,7 +1012,7 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     {
         if (_lyrics is null || _lyrics.Lines.Count == 0) return;
 
-        int index = _lyrics.FindLineIndex(position);
+        int index = _lyrics.FindLineIndex(position + TimeSpan.FromMilliseconds(_playerSettings.LyricsOffsetMs));
         if (index == CurrentLyricIndex) return;
 
         CurrentLyricIndex = index;

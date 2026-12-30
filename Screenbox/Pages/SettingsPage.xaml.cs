@@ -49,6 +49,17 @@ public sealed partial class SettingsPage : Page
             : new[] { helpText, string.Empty };
     }
 
+    private string GetLyricsOffsetLabel(int offsetMs)
+    {
+        double seconds = offsetMs / 1000.0;
+        return seconds > 0 ? $"+{seconds:0.0}s" : $"{seconds:0.0}s";
+    }
+
+    private void ResetLyricsOffsetButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.PlayerSettings.LyricsOffsetMs = 0;
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

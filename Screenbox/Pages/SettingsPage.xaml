@@ -510,6 +510,24 @@
                     Header="歌词与桌面歌词"
                     HeaderIcon="{ui:FontIcon Glyph=&#xE8D6;}">
                     <ctc:SettingsExpander.Items>
+                        <ctc:SettingsCard Description="当歌词与演唱整体有偏差时微调，正值延后、负值提前" Header="歌词时间微调">
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Slider
+                                    MinWidth="170"
+                                    Maximum="5000"
+                                    Minimum="-5000"
+                                    StepFrequency="100"
+                                    Value="{x:Bind ViewModel.PlayerSettings.LyricsOffsetMs, Mode=TwoWay}" />
+                                <TextBlock
+                                    MinWidth="56"
+                                    VerticalAlignment="Center"
+                                    Text="{x:Bind GetLyricsOffsetLabel(ViewModel.PlayerSettings.LyricsOffsetMs), Mode=OneWay}" />
+                                <Button Click="ResetLyricsOffsetButton_Click" Content="重置" />
+                            </StackPanel>
+                        </ctc:SettingsCard>
                         <ctc:SettingsCard Header="显示播放页歌词">
                             <ToggleSwitch IsOn="{x:Bind ViewModel.PlayerSettings.ShowLyrics, Mode=TwoWay}" />
                         </ctc:SettingsCard>

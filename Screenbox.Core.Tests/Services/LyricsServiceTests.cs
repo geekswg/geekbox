@@ -231,4 +231,77 @@ public class LyricsServiceTests
         await Assert.That(doc.Lines[0].Text).IsEqualTo("Original line");
         await Assert.That(doc.Lines[0].Translation).IsEqualTo("Translation line");
     }
+
+    [Test]
+    public async Task Parse_EnhancedLrc_WithLongInstrumentalGap_DoesNotStretchLastWord()
+    {
+        const string lrc = """
+            [00:01.00]<00:01.00>First <00:01.40>line<00:01.90>
+            [00:10.00]<00:10.00>Next <00:10.40>line<00:10.90>
+            """;
+
+        var doc = _service.Parse(lrc, "song.lrc");
+
+        await Assert.That(doc).IsNotNull();
+        await Assert.That(doc!.Lines[0].Words![^1].End).IsEqualTo(TimeSpan.FromMilliseconds(1900));
+        await Assert.That(doc.Lines[0].End).IsEqualTo(TimeSpan.FromMilliseconds(1900));
+        await Assert.That(doc.GetSungEndMs(0)).IsEqualTo(1900);
+        await Assert.That(doc.IsInstrumentalGap(TimeSpan.FromSeconds(6), out int completed)).IsTrue();
+        await Assert.That(completed).IsEqualTo(0);
+        await Assert.That(doc.IsInstrumentalGap(TimeSpan.FromSeconds(10.5), out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task Parse_EnhancedLrc_WithoutClosingTag_CapsLastWordBeforeGap()
+    {
+        const string lrc = """
+            [00:01.00]<00:01.00>First <00:01.40>line
+            [00:12.00]<00:12.00>After <00:12.40>interlude
+            """;
+
+        var doc = _service.Parse(lrc, "song.lrc");
+
+        await Assert.That(doc).IsNotNull();
+        // Earlier word pace is 400ms, so the last word must end around 1.8s, not 12s.
+        await Assert.That(doc!.Lines[0].Words![^1].End).IsEqualTo(TimeSpan.FromMilliseconds(1800));
+        await Assert.That(doc.GetSungEndMs(0)).IsEqualTo(1800);
+        await Assert.That(doc.IsInstrumentalGap(TimeSpan.FromSeconds(5), out int completed)).IsTrue();
+        await Assert.That(completed).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Parse_Yrc_WithMissingLastDuration_CapsLastWordBeforeGap()
+    {
+        const string yrc = """
+            [1000,1800](1000,400,0)Hel(1400,0,0)lo
+            [10000,1800](10000,400,0)Next
+            """;
+
+        var doc = _service.Parse(yrc, "song.yrc");
+
+        await Assert.That(doc).IsNotNull();
+        await Assert.That(doc!.Lines[0].Words![^1].End).IsEqualTo(TimeSpan.FromMilliseconds(1800));
+        await Assert.That(doc.GetSungEndMs(0)).IsEqualTo(1800);
+        await Assert.That(doc.IsInstrumentalGap(TimeSpan.FromSeconds(5), out int completed)).IsTrue();
+        await Assert.That(completed).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Parse_PlainLrc_WithLongInstrumentalGap_BoundsLineDuration()
+    {
+        const string lrc = """
+            [00:01.00]唱完这一句
+            [00:12.00]间奏之后下一句
+            """;
+
+        var doc = _service.Parse(lrc, "song.lrc");
+
+        await Assert.That(doc).IsNotNull();
+        await Assert.That(doc!.Lines[0].HasWordTiming).IsFalse();
+        await Assert.That(doc.Lines[0].End).IsNotNull();
+        await Assert.That(doc.Lines[0].End!.Value.TotalMilliseconds).IsLessThan(4000);
+        await Assert.That(doc.GetSungEndMs(0)).IsEqualTo((long)doc.Lines[0].End!.Value.TotalMilliseconds);
+        await Assert.That(doc.IsInstrumentalGap(TimeSpan.FromSeconds(6), out int completed)).IsTrue();
+        await Assert.That(completed).IsEqualTo(0);
+    }
 }

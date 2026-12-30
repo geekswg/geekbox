@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Screenbox.Core.Contexts;
 using Screenbox.Core.Messages;
@@ -36,6 +37,8 @@ public sealed partial class LyricsView : UserControl
     private const int TimerIntervalMs = 16;
     private const double SmoothTauMs = 55;
     private const double SmoothSnapMs = 500;
+    private const double GapSettleDelayMs = 140;
+    private const double GapFadeOpacity = 0.72;
 
     private readonly RectangleGeometry _clip = new();
     private readonly Grid _wrapper = new()
@@ -63,6 +66,8 @@ public sealed partial class LyricsView : UserControl
     private double _smoothMs;
     private bool _hasSmooth;
     private long _lastTickMs;
+    private int _lyricsOffsetMs;
+    private int _gapFadedIndex = -1;
 
     private DispatcherQueueTimer? _timer;
     private Compositor? _compositor;
@@ -111,6 +116,7 @@ public sealed partial class LyricsView : UserControl
         SizeChanged += OnSizeChanged;
         LayoutUpdated += OnLayoutUpdated;
         ActualThemeChanged += OnActualThemeChanged;
+        _lyricsOffsetMs = Ioc.Default.GetRequiredService<PlayerSettingsContext>().LyricsOffsetMs;
         RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityPropertyChanged);
         WeakReferenceMessenger.Default.Register<SettingChangedMessage<PlayerSettingsContext, bool>>(this, (_, m) =>
         {
@@ -124,6 +130,10 @@ public sealed partial class LyricsView : UserControl
             if (m.PropertyName is nameof(PlayerSettingsContext.LyricsFontSize))
             {
                 SetAppearance(m.Context.LyricsFontSize, m.Context.ShowLyricsTranslation);
+            }
+            else if (m.PropertyName is nameof(PlayerSettingsContext.LyricsOffsetMs))
+            {
+                _lyricsOffsetMs = m.NewValue;
             }
         });
     }
@@ -307,6 +317,7 @@ public sealed partial class LyricsView : UserControl
         _metricsDirty = true;
         _pendingSnap = true;
         _currentOffsetY = 0;
+        _gapFadedIndex = -1;
 
         if (_wrapperVisual is not null)
         {
@@ -789,12 +800,20 @@ public sealed partial class LyricsView : UserControl
         }
     }
 
+    private TimeSpan GetAdjustedPosition()
+    {
+        TimeSpan raw = GetPosition();
+        if (_lyricsOffsetMs == 0) return raw;
+        TimeSpan adjusted = raw + TimeSpan.FromMilliseconds(_lyricsOffsetMs);
+        return adjusted < TimeSpan.Zero ? TimeSpan.Zero : adjusted;
+    }
+
     private void SnapNow()
     {
         if (_document is null || !_metricsReady) return;
 
         _pendingSnap = false;
-        TimeSpan position = GetPosition();
+        TimeSpan position = GetAdjustedPosition();
         ResetSmooth(position);
         int index = _document.FindLineIndex(position);
         if (index != _activeIndex)
@@ -859,6 +878,7 @@ public sealed partial class LyricsView : UserControl
         }
 
         _activeIndex = newIndex;
+        _gapFadedIndex = -1;
 
         if (old >= 0 && old < _lines.Count)
         {
@@ -953,37 +973,58 @@ public sealed partial class LyricsView : UserControl
 
         long positionMs = (long)position.TotalMilliseconds;
         long lineStartMs = lv.Line.TimestampMs;
-        long lineEndMs = GetLineEndMs(_activeIndex);
-        bool hasProgress = lineEndMs > lineStartMs;
-        double progress = hasProgress
+        long lineEndMs = _document.GetSungEndMs(_activeIndex);
+        long nextLineStartMs = _activeIndex + 1 < _document.Lines.Count
+            ? _document.Lines[_activeIndex + 1].TimestampMs
+            : long.MaxValue;
+
+        // A long pause after this line is an instrumental break: the line has already been sung,
+        // so freeze the highlight at 100% and gently settle it instead of stretching the last
+        // word or sweeping across the entire silence.
+        bool hasInstrumentalGap = nextLineStartMs - lineEndMs >= LyricsDocument.InstrumentalGapThresholdMs;
+        bool settled = hasInstrumentalGap && positionMs >= lineEndMs + GapSettleDelayMs;
+        double progress = lineEndMs > lineStartMs
             ? Math.Clamp((positionMs - lineStartMs) / (double)(lineEndMs - lineStartMs), 0, 1)
             : 0;
 
         if (lv.Words is { Count: > 0 })
         {
-            UpdateWordHighlight(lv, position);
+            UpdateWordHighlight(lv, position, settled);
         }
         else
         {
-            UpdateTokenHighlight(lv, progress);
+            UpdateTokenHighlight(lv, progress, settled);
+        }
+
+        UpdateGapFade(_activeIndex, settled);
+    }
+
+    private void UpdateGapFade(int index, bool settled)
+    {
+        if (settled)
+        {
+            if (_gapFadedIndex == index) return;
+            _gapFadedIndex = index;
+            AnimateActiveOpacity(index, GapFadeOpacity);
+        }
+        else if (_gapFadedIndex >= 0)
+        {
+            int previous = _gapFadedIndex;
+            _gapFadedIndex = -1;
+            AnimateActiveOpacity(previous, 1.0);
         }
     }
 
-    private long GetLineEndMs(int index)
+    private void AnimateActiveOpacity(int index, double opacity)
     {
-        LyricLine line = _lines[index].Line;
-        if (line.Words is { Count: > 0 } words)
-        {
-            long lastEnd = words[^1].EndMs;
-            if (lastEnd > line.TimestampMs) return lastEnd;
-        }
+        if (index < 0 || index >= _lines.Count || _compositor is null) return;
+        Visual? visual = EnsureLineVisual(_lines[index]);
+        if (visual is null) return;
 
-        if (_document is not null && index + 1 < _document.Lines.Count)
-        {
-            return _document.Lines[index + 1].TimestampMs;
-        }
-
-        return line.TimestampMs + 4000;
+        ScalarKeyFrameAnimation animation = _compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(1f, (float)opacity, _easeSmooth);
+        animation.Duration = TimeSpan.FromMilliseconds(420);
+        visual.StartAnimation("Opacity", animation);
     }
 
     /// <summary>
@@ -991,12 +1032,14 @@ public sealed partial class LyricsView : UserControl
     /// edge is filled with the token color brightening toward a luminous leading edge, while
     /// everything to the right stays in the unsung color.
     /// </summary>
-    private void UpdateWipeBrush(Color tokenColor, double edge)
+    private void UpdateWipeBrush(Color tokenColor, double edge, bool settled = false)
     {
         edge = Math.Clamp(edge, 0, 1);
         _wipeStop0.Color = tokenColor;
         _wipeStop1.Color = tokenColor;
-        _wipeStop2.Color = BlendColor(tokenColor, Colors.White, 0.62);
+        // Remove the moving white leading edge once the line is finished and the song is
+        // paused in an instrumental break, so no sweep appears to keep crawling.
+        _wipeStop2.Color = settled ? tokenColor : BlendColor(tokenColor, Colors.White, 0.62);
         _wipeStop3.Color = _brushUnsung.Color;
         _wipeStop4.Color = _brushUnsung.Color;
         _wipeStop0.Offset = 0;
@@ -1006,7 +1049,7 @@ public sealed partial class LyricsView : UserControl
         _wipeStop4.Offset = 1;
     }
 
-    private void UpdateWordHighlight(LineVisual lv, TimeSpan position)
+    private void UpdateWordHighlight(LineVisual lv, TimeSpan position, bool settled)
     {
         IReadOnlyList<LyricWord> words = lv.Words!;
         Run[] runs = lv.Runs!;
@@ -1065,7 +1108,7 @@ public sealed partial class LyricsView : UserControl
 
         if (wordIndex >= 0)
         {
-            UpdateWipeBrush(colors[wordIndex].Color, fraction);
+            UpdateWipeBrush(colors[wordIndex].Color, fraction, settled);
         }
     }
 
@@ -1074,7 +1117,7 @@ public sealed partial class LyricsView : UserControl
     /// widths of the line's tokens; finished tokens keep their solid accent color, the token
     /// under the play head is wiped with the luminous edge, and later tokens stay unsung.
     /// </summary>
-    private void UpdateTokenHighlight(LineVisual lv, double progress)
+    private void UpdateTokenHighlight(LineVisual lv, double progress, bool settled)
     {
         Run[] runs = lv.Runs!;
         SolidColorBrush[] colors = lv.RunBrushes!;
@@ -1122,7 +1165,7 @@ public sealed partial class LyricsView : UserControl
 
         if (tokenIndex >= 0 && tokenIndex < count)
         {
-            UpdateWipeBrush(colors[tokenIndex].Color, fraction);
+            UpdateWipeBrush(colors[tokenIndex].Color, fraction, settled);
         }
     }
 
@@ -1209,7 +1252,7 @@ public sealed partial class LyricsView : UserControl
             return;
         }
 
-        TimeSpan position = SmoothPosition(GetPosition());
+        TimeSpan position = SmoothPosition(GetAdjustedPosition());
         int index = _document.FindLineIndex(position);
         if (index != _activeIndex)
         {

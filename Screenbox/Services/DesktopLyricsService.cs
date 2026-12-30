@@ -42,6 +42,7 @@ public sealed unsafe class DesktopLyricsService : IDisposable
     private const int DibRgbColors = 0;
     private const double SmoothTauMs = 55;
     private const double SmoothSnapMs = 500;
+    private const double GapSettleDelayMs = 140;
 
     private readonly PlayerSettingsContext _settings;
     private readonly PlayerContext _playerContext;
@@ -68,6 +69,7 @@ public sealed unsafe class DesktopLyricsService : IDisposable
     private bool _dirty = true;
     private int _lastIndex = -2;
     private double _lastProgress = -1;
+    private bool _lastSettled;
     private double _smoothMs;
     private bool _hasSmooth;
     private long _lastTickMs;
@@ -117,6 +119,9 @@ public sealed unsafe class DesktopLyricsService : IDisposable
                     Reposition();
                     break;
                 case nameof(PlayerSettingsContext.DesktopLyricsBackgroundOpacity):
+                    _dirty = true;
+                    break;
+                case nameof(PlayerSettingsContext.LyricsOffsetMs):
                     _dirty = true;
                     break;
             }
@@ -320,6 +325,13 @@ public sealed unsafe class DesktopLyricsService : IDisposable
 
         IMediaPlayer? player = _playerContext.MediaPlayer;
         TimeSpan raw = player?.Position ?? TimeSpan.Zero;
+        int offsetMs = _settings.LyricsOffsetMs;
+        if (offsetMs != 0)
+        {
+            raw += TimeSpan.FromMilliseconds(offsetMs);
+            if (raw < TimeSpan.Zero) raw = TimeSpan.Zero;
+        }
+
         long now = Environment.TickCount64;
         double dt = _lastTickMs == 0 ? 16 : Math.Min(now - _lastTickMs, 100);
         _lastTickMs = now;
@@ -350,13 +362,22 @@ public sealed unsafe class DesktopLyricsService : IDisposable
 
         LyricLine line = _document.Lines[index];
         double progress = ComputeProgress(index, line, _smoothMs);
-        bool changed = index != _lastIndex || Math.Abs(progress - _lastProgress) > 0.0015;
+        long sungEnd = _document.GetSungEndMs(index);
+        long nextLineStart = index + 1 < _document.Lines.Count
+            ? _document.Lines[index + 1].TimestampMs
+            : long.MaxValue;
+        bool settled = nextLineStart - sungEnd >= LyricsDocument.InstrumentalGapThresholdMs
+                       && _smoothMs >= sungEnd + GapSettleDelayMs;
+        bool changed = index != _lastIndex
+                       || Math.Abs(progress - _lastProgress) > 0.0015
+                       || settled != _lastSettled;
         if (!changed && !_dirty) return;
 
         _lastIndex = index;
         _lastProgress = progress;
+        _lastSettled = settled;
         _dirty = false;
-        RenderLine(line, progress);
+        RenderLine(line, progress, settled);
     }
 
     private double ComputeProgress(int index, LyricLine line, double positionMs)
@@ -369,17 +390,8 @@ public sealed unsafe class DesktopLyricsService : IDisposable
 
     private long GetLineEndMs(int index, LyricLine line)
     {
-        if (line.Words is { Count: > 0 } words)
-        {
-            long lastEnd = words[^1].EndMs;
-            if (lastEnd > line.TimestampMs) return lastEnd;
-        }
-
-        if (_document is not null && index + 1 < _document.Lines.Count)
-        {
-            return _document.Lines[index + 1].TimestampMs;
-        }
-
+        long sungEnd = _document?.GetSungEndMs(index) ?? 0;
+        if (sungEnd > line.TimestampMs) return sungEnd;
         return line.TimestampMs + 4000;
     }
 
@@ -390,7 +402,7 @@ public sealed unsafe class DesktopLyricsService : IDisposable
         Commit();
     }
 
-    private void RenderLine(LyricLine line, double progress)
+    private void RenderLine(LyricLine line, double progress, bool settled)
     {
         Array.Clear(_pixels);
 
@@ -415,13 +427,13 @@ public sealed unsafe class DesktopLyricsService : IDisposable
         int left = (_width - Math.Max(main.TotalWidth, translation?.TotalWidth ?? 0)) / 2;
 
         // Soft shadow under the main line so the lyrics stay legible on any wallpaper.
-        DrawRaster(main, left + 1, top + 2, progress, shadow: true, translation: false);
-        DrawRaster(main, left, top, progress, shadow: false, translation: false);
+        DrawRaster(main, left + 1, top + 2, progress, shadow: true, translation: false, settled);
+        DrawRaster(main, left, top, progress, shadow: false, translation: false, settled);
         if (translation is not null)
         {
             int translationTop = top + mainHeight + gap;
-            DrawRaster(translation, left, translationTop, 1, shadow: true, translation: true);
-            DrawRaster(translation, left, translationTop, 1, shadow: false, translation: true);
+            DrawRaster(translation, left, translationTop, 1, shadow: true, translation: true, settled: false);
+            DrawRaster(translation, left, translationTop, 1, shadow: false, translation: true, settled: false);
         }
 
         Commit();
@@ -438,7 +450,7 @@ public sealed unsafe class DesktopLyricsService : IDisposable
         return h;
     }
 
-    private void DrawRaster(LineRaster raster, int originX, int originY, double progress, bool shadow, bool translation)
+    private void DrawRaster(LineRaster raster, int originX, int originY, double progress, bool shadow, bool translation, bool settled)
     {
         double fillTarget = progress * raster.TotalWidth;
         double consumed = 0;
@@ -487,7 +499,7 @@ public sealed unsafe class DesktopLyricsService : IDisposable
                         cg = (byte)(0xD8 + (0x8B - 0xD8) * t);
                         cb = (byte)(0xFF + (0xFF - 0xFF) * t);
                         double edge = rowFill - rx;
-                        if (edge >= 0 && edge < 16)
+                        if (!settled && edge >= 0 && edge < 16)
                         {
                             float glow = (float)(1 - edge / 16) * 0.55f;
                             cr = (byte)(cr + (0xFF - cr) * glow);
