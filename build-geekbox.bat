@@ -9,6 +9,11 @@ set "CONFIG=%~1"
 if "%CONFIG%"=="" set "CONFIG=Debug"
 
 echo === Building GeekBox (%CONFIG% x64) ===
+call "%~dp0build-desktop-lyrics-host.bat"
+if errorlevel 1 (
+    echo === HOST BUILD FAILED ===
+    exit /b 1
+)
 "%VSBUILD%" Screenbox\Screenbox.csproj -restore -p:RestoreConfigFile=nuget.config -p:Configuration=%CONFIG% -p:Platform=x64 -v:minimal
 if errorlevel 1 (
     echo === BUILD FAILED ===

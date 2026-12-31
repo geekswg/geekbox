@@ -29,6 +29,7 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     private const string DesktopLyricsCustomXKey = "Player/DesktopLyrics/CustomX";
     private const string DesktopLyricsCustomYKey = "Player/DesktopLyrics/CustomY";
     private const string DesktopLyricsLockedKey = "Player/DesktopLyrics/Locked";
+    private const string DesktopLyricsRenderModeKey = "Player/DesktopLyrics/RenderMode";
     private const string PersistentShowRemainingTimeKey = "Values/ShowRemainingTime";
     private const string RewindStepKey = "Player/RewindStep";
     private const string FastForwardStepKey = "Player/FastForwardStep";
@@ -163,6 +164,16 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     {
         get => Get(DesktopLyricsCustomYKey, -1);
         set => Set(DesktopLyricsCustomYKey, value);
+    }
+
+    /// <summary>
+    /// Rendering mode that was automatically detected to be visible on this machine:
+    /// 0 = per-pixel alpha (default), 1 = color-key layered, 2 = opaque topmost window.
+    /// </summary>
+    public int DesktopLyricsRenderMode
+    {
+        get => Get(DesktopLyricsRenderModeKey, 0);
+        set => Set(DesktopLyricsRenderModeKey, Math.Clamp(value, 0, 2));
     }
 
     public bool ShowRemainingTime

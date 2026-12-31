@@ -70,6 +70,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Desktop lyrics overlay host: a plain Win32 process launched through the
+         windows.fullTrustProcess extension declared in Package.appxmanifest. -->
+    <Content Include="DesktopLyrics\GeekBox.DesktopLyrics.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Screenbox.Core\Screenbox.Core.csproj" />
     <ProjectReference Include="..\Screenbox.Lively\Screenbox.Lively.csproj" />
     <ProjectReference Include="..\Screenbox.UI\Screenbox.UI.csproj" />

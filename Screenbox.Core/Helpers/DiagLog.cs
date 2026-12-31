@@ -27,4 +27,26 @@ public static class DiagLog
             // Diagnostics must never throw.
         }
     }
+
+    /// <summary>
+    /// Reads the most recent lines of the diagnostics log. Never throws.
+    /// </summary>
+    public static string ReadTail(int maxLines)
+    {
+        try
+        {
+            string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "diag.log");
+            lock (Sync)
+            {
+                if (!File.Exists(path)) return string.Empty;
+                string[] lines = File.ReadAllLines(path);
+                if (lines.Length <= maxLines) return string.Join(Environment.NewLine, lines);
+                return string.Join(Environment.NewLine, lines[^maxLines..]);
+            }
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
 }

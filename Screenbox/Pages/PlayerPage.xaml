@@ -377,7 +377,7 @@
                 Command="{x:Bind ViewModel.PickLyricsFileCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon
-                        FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
                         FontSize="16"
                         Glyph="&#xE8E5;" />
                     <TextBlock Text="{x:Bind strings:Resources.LyricsLoadFile}" />
@@ -445,6 +445,7 @@
             HorizontalAlignment="Left"
             VerticalAlignment="Top"
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            Canvas.ZIndex="10"
             CornerRadius="{StaticResource OverlayCornerRadius}"
             IsHitTestVisible="False"
             Visibility="{x:Bind ViewModel.IsOsdMessageVisible, Mode=OneWay}">
@@ -477,6 +478,7 @@
             HorizontalAlignment="{x:Bind GetBadgeHorizontalAlignment(ViewModel.CurrentPlaybackCommand), Mode=OneWay}"
             ui:VisualExtensions.NormalizedCenterPoint="0.5"
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            Canvas.ZIndex="10"
             CornerRadius="{StaticResource CircularCornerRadius}"
             IsHitTestVisible="False"
             Visibility="{x:Bind ViewModel.IsOsdBadgeVisible, Mode=OneWay}">
@@ -513,6 +515,7 @@
             Grid.Column="0"
             Width="64"
             Height="64"
+            Canvas.ZIndex="10"
             IsActive="True"
             IsHitTestVisible="False"
             Visibility="{x:Bind ViewModel.IsOpening, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -677,13 +680,93 @@
                         AutomationProperties.Name="桌面歌词"
                         IsChecked="{x:Bind ViewModel.IsDesktopLyricsEnabled, Mode=TwoWay}"
                         Style="{StaticResource SubtleToggleButtonStyle}"
-                        ToolTipService.ToolTip="桌面歌词"
+                        ToolTipService.ToolTip="桌面歌词（右侧齿轮可调整位置、透明度与锁定）"
                         Visibility="Collapsed">
                         <FontIcon
-                            FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             FontSize="20"
-                            Glyph="&#xE7A4;" />
+                            Glyph="&#xE7F4;" />
                     </ToggleButton>
+
+                    <Button
+                        x:Name="DesktopLyricsSettingsButton"
+                        Width="44"
+                        Height="44"
+                        Margin="{StaticResource PlayerTitleBarButtonMargin}"
+                        Padding="0"
+                        AutomationProperties.Name="桌面歌词设置"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="桌面歌词设置"
+                        Visibility="Collapsed">
+                        <FontIcon
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                            FontSize="20"
+                            Glyph="&#xE713;" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+                                        <Setter Property="Padding" Value="16,12" />
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                                <ScrollViewer MaxHeight="540" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Width="310" Spacing="6">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="桌面歌词" />
+                                        <ToggleSwitch Header="显示桌面歌词" IsOn="{x:Bind ViewModel.PlayerSettings.DesktopLyricsEnabled, Mode=TwoWay}" />
+                                        <TextBlock Text="桌面歌词字号" />
+                                        <Slider
+                                            Maximum="56"
+                                            Minimum="20"
+                                            StepFrequency="2"
+                                            Value="{x:Bind ViewModel.PlayerSettings.DesktopLyricsFontSize, Mode=TwoWay}" />
+                                        <TextBlock Text="桌面歌词不透明度" />
+                                        <Slider
+                                            Maximum="100"
+                                            Minimum="20"
+                                            StepFrequency="5"
+                                            Value="{x:Bind ViewModel.PlayerSettings.DesktopLyricsOpacity, Mode=TwoWay}" />
+                                        <TextBlock Text="桌面歌词背景不透明度" />
+                                        <Slider
+                                            Maximum="80"
+                                            Minimum="0"
+                                            StepFrequency="5"
+                                            Value="{x:Bind ViewModel.PlayerSettings.DesktopLyricsBackgroundOpacity, Mode=TwoWay}" />
+                                        <ToggleSwitch Header="锁定桌面歌词（鼠标穿透）" IsOn="{x:Bind ViewModel.PlayerSettings.DesktopLyricsLocked, Mode=TwoWay}" />
+                                        <TextBlock Text="桌面歌词位置" />
+                                        <ComboBox MinWidth="160" SelectedIndex="{x:Bind ViewModel.PlayerSettings.DesktopLyricsPosition, Mode=TwoWay}">
+                                            <ComboBoxItem Content="底部" />
+                                            <ComboBoxItem Content="顶部" />
+                                            <ComboBoxItem Content="居中" />
+                                            <ComboBoxItem Content="自定义（拖动后自动切换）" />
+                                        </ComboBox>
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="关闭锁定后可直接拖动桌面歌词移动位置，拖动右下角或滚动鼠标滚轮调整字号。"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Margin="0,6,0,0"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                            Text="播放页歌词" />
+                                        <TextBlock Text="歌词字号" />
+                                        <Slider
+                                            Maximum="40"
+                                            Minimum="18"
+                                            StepFrequency="2"
+                                            Value="{x:Bind ViewModel.PlayerSettings.LyricsFontSize, Mode=TwoWay}" />
+                                        <ToggleSwitch Header="显示翻译歌词" IsOn="{x:Bind ViewModel.PlayerSettings.ShowLyricsTranslation, Mode=TwoWay}" />
+                                        <TextBlock Text="歌词切换动画" />
+                                        <ComboBox MinWidth="160" SelectedIndex="{x:Bind ViewModel.PlayerSettings.LyricsAnimation, Mode=TwoWay}">
+                                            <ComboBoxItem Content="翻转" />
+                                            <ComboBoxItem Content="上滑" />
+                                            <ComboBoxItem Content="缩放" />
+                                            <ComboBoxItem Content="弹跳" />
+                                            <ComboBoxItem Content="淡入" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
 
                     <Button
                         x:Name="LoadLyricsButton"
@@ -698,7 +781,7 @@
                         ToolTipService.ToolTip="{x:Bind strings:Resources.LyricsLoadFileToolTip}"
                         Visibility="Collapsed">
                         <FontIcon
-                            FontFamily="{StaticResource ScreenboxSymbolThemeFontFamily}"
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             FontSize="20"
                             Glyph="&#xE8E5;" />
                     </Button>

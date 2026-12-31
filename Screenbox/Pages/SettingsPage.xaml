@@ -506,9 +506,10 @@
 
                 <ctc:SettingsExpander
                     Margin="{StaticResource SettingsCardMargin}"
-                    Description="调整歌词字号、译文显示与桌面悬浮歌词"
+                    Description="调整歌词字号、译文与桌面悬浮歌词；也可在播放页标题栏的齿轮按钮快速设置"
                     Header="歌词与桌面歌词"
-                    HeaderIcon="{ui:FontIcon Glyph=&#xE8D6;}">
+                    HeaderIcon="{ui:FontIcon Glyph=&#xE8D6;}"
+                    IsExpanded="True">
                     <ctc:SettingsExpander.Items>
                         <ctc:SettingsCard Description="当歌词与演唱整体有偏差时微调，正值延后、负值提前" Header="歌词时间微调">
                             <StackPanel
@@ -590,6 +591,12 @@
                                 <ComboBoxItem Content="居中" />
                                 <ComboBoxItem Content="自定义（拖动后自动切换）" />
                             </ComboBox>
+                        </ctc:SettingsCard>
+                        <ctc:SettingsCard Description="如果桌面歌词没有出现，点击复制诊断信息；切换过显示环境后可重新检测渲染方式" Header="桌面歌词诊断">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Click="ResetDesktopLyricsRenderModeButton_Click" Content="重新检测渲染" />
+                                <Button Click="CopyDesktopLyricsDiagnosticsButton_Click" Content="复制诊断信息" />
+                            </StackPanel>
                         </ctc:SettingsCard>
                     </ctc:SettingsExpander.Items>
                 </ctc:SettingsExpander>

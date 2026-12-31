@@ -241,6 +241,7 @@ sealed partial class App : Application
         }
 
         Window.Current.Activate();
+        EnsureDesktopLyrics();
 
         // GeekBox Gallery: open image files directly in the gallery viewer.
         List<StorageFile> imageFiles = args.Files.OfType<StorageFile>()
@@ -293,6 +294,16 @@ sealed partial class App : Application
     }
 
     /// <summary>
+    /// Catches activations that do not go through OnLaunched or OnFileActivated
+    /// (protocol, toast, etc.) so the desktop lyrics overlay is always initialized.
+    /// </summary>
+    protected override void OnActivated(IActivatedEventArgs args)
+    {
+        base.OnActivated(args);
+        EnsureDesktopLyrics();
+    }
+
+    /// <summary>
     /// Invoked when the application is launched normally by the end user.  Other entry points
     /// will be used such as when the application is launched to open a specific file.
     /// </summary>
@@ -305,6 +316,7 @@ sealed partial class App : Application
         Frame rootFrame = InitRootFrame();
         LibVLCSharp.Shared.Core.Initialize();
         _ = StartupInitAsync();
+        EnsureDesktopLyrics();
 
         if (e.PrelaunchActivated) return;
         CoreApplication.EnablePrelaunch(true);
@@ -316,7 +328,7 @@ sealed partial class App : Application
 
         // Ensure the current window is active
         Window.Current.Activate();
-        _desktopLyrics = _services.GetRequiredService<DesktopLyricsService>();
+        EnsureDesktopLyrics();
 
 #if DEBUG
         if (System.Diagnostics.Debugger.IsAttached)
@@ -329,6 +341,23 @@ sealed partial class App : Application
             //DebugSettings.IsTextPerformanceVisualizationEnabled = true;
         }
 #endif
+    }
+
+    /// <summary>
+    /// Creates the desktop lyrics overlay for every activation path, including opening a
+    /// media file directly from Explorer (OnFileActivated skips OnLaunched).
+    /// </summary>
+    private void EnsureDesktopLyrics()
+    {
+        if (_desktopLyrics is not null) return;
+        try
+        {
+            _desktopLyrics = _services.GetRequiredService<DesktopLyricsService>();
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("DesktopLyrics init failed: " + ex);
+        }
     }
 
     /// <summary>

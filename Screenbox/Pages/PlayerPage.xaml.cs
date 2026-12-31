@@ -348,6 +348,7 @@ public sealed partial class PlayerPage : Page
             : Visibility.Collapsed;
         LyricsButton.Visibility = LivelyOptionsButton.Visibility;
         DesktopLyricsButton.Visibility = LivelyOptionsButton.Visibility;
+        DesktopLyricsSettingsButton.Visibility = LivelyOptionsButton.Visibility;
         LoadLyricsButton.Visibility = LivelyOptionsButton.Visibility;
     }
 

@@ -56,7 +56,9 @@ public sealed partial class SettingsPageViewModel : ObservableRecipient
 
     public IReadOnlyList<string> LyricsAnimationOptions { get; } = new[] { "翻转", "上滑", "缩放", "弹跳", "淡入" };
 
-    public IReadOnlyList<int> DesktopLyricsFontSizeOptions { get; } = new[] { 24, 28, 32, 36, 42, 48 };
+    // Continuous range so the wheel/drag adjustments (which step by 1, default 34) always map to
+    // a selectable item; a preset-only list made the two-way SelectedItem binding snap odd values back.
+    public IReadOnlyList<int> DesktopLyricsFontSizeOptions { get; } = Enumerable.Range(20, 37).ToArray();
 
     public IReadOnlyList<PlaybackActionKind> GestureOptions { get; } = Enum.GetValues<PlaybackActionKind>();
 

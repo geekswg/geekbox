@@ -38,7 +38,7 @@ public sealed partial class LyricsView : UserControl
     private const double SmoothTauMs = 55;
     private const double SmoothSnapMs = 500;
     private const double GapSettleDelayMs = 140;
-    private const double GapFadeOpacity = 0.72;
+    private const double GapFadeOpacity = 0.86;
 
     private readonly RectangleGeometry _clip = new();
     private readonly Grid _wrapper = new()
@@ -161,18 +161,27 @@ public sealed partial class LyricsView : UserControl
             LineVisual lv = _lines[i];
             double mainSize = _isStatic ? Math.Min(_baseFontSize, 22) : _baseFontSize;
             lv.Text.FontSize = mainSize;
-            if (lv.MainShadowEdge is not null) lv.MainShadowEdge.FontSize = mainSize;
-            if (lv.MainShadow is not null) lv.MainShadow.FontSize = mainSize;
+            if (lv.MainShadows is not null)
+            {
+                for (int s = 0; s < lv.MainShadows.Count; s++)
+                {
+                    lv.MainShadows[s].FontSize = mainSize;
+                }
+            }
+
             if (lv.TranslationText is not null)
             {
                 lv.TranslationText.FontSize = _translationFontSize;
                 lv.TranslationText.Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            if (lv.TranslationShadow is not null)
+            if (lv.TranslationShadows is not null)
             {
-                lv.TranslationShadow.FontSize = _translationFontSize;
-                lv.TranslationShadow.Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
+                for (int s = 0; s < lv.TranslationShadows.Count; s++)
+                {
+                    lv.TranslationShadows[s].FontSize = _translationFontSize;
+                    lv.TranslationShadows[s].Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
+                }
             }
         }
 
@@ -227,16 +236,16 @@ public sealed partial class LyricsView : UserControl
         _accent1 = Color.FromArgb(0xFF, 0x6F, 0xE0, 0xFF);
         _accent2 = Color.FromArgb(0xFF, 0xB1, 0x93, 0xFF);
 
-        _brushShadowDrop.Color = Color.FromArgb(0xA6, 0x04, 0x08, 0x16);
-        _brushShadowEdge.Color = Color.FromArgb(0x5C, 0x04, 0x08, 0x16);
+        _brushShadowDrop.Color = Color.FromArgb(0xCC, 0x02, 0x04, 0x0C);
+        _brushShadowEdge.Color = Color.FromArgb(0xD6, 0x02, 0x04, 0x0C);
 
         _brushStatic.Color = Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
         _brushUnsung.Color = Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
-        _brushUpcoming.Color = Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF);
-        _brushPast.Color = Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF);
+        _brushUpcoming.Color = Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF);
+        _brushPast.Color = Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF);
 
-        _brushTranslation.Color = Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF);
-        _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.55);
+        _brushTranslation.Color = Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF);
+        _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.60);
 
         SetStop(_brushWipe, 0, 0, _accent1);
         SetStop(_brushWipe, 1, 0, _accent1);
@@ -415,22 +424,24 @@ public sealed partial class LyricsView : UserControl
                 text.Text = mainText;
             }
 
-            // Layered dark shadows sit behind every glyph: a soft drop shadow plus a tight
-            // contrast edge. They keep the lyrics legible on bright artwork without putting
-            // any box or scrim around the control.
-            TextBlock mainShadowEdge = CreateShadowText(mainText, text.FontSize, FontWeights.SemiBold, 0, _brushShadowEdge);
-            TextBlock mainShadow = CreateShadowText(mainText, text.FontSize, FontWeights.SemiBold, 2, _brushShadowDrop);
+            // Multi-directional dark halo + soft drop shadow behind every glyph. The previous
+            // single zero-offset shadow was hidden behind the text and did almost nothing,
+            // leaving lyrics hard to read on bright or busy album art. No box or scrim is added.
+            List<TextBlock> mainShadows = CreateShadowStack(mainText, text.FontSize, FontWeights.SemiBold, true, false);
             Grid mainLayer = new()
             {
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            mainLayer.Children.Add(mainShadowEdge);
-            mainLayer.Children.Add(mainShadow);
+            for (int s = 0; s < mainShadows.Count; s++)
+            {
+                mainLayer.Children.Add(mainShadows[s]);
+            }
+
             mainLayer.Children.Add(text);
 
             TextBlock? translation = null;
-            TextBlock? translationShadow = null;
+            List<TextBlock>? translationShadows = null;
             if (hasTranslation)
             {
                 translation = new TextBlock
@@ -447,8 +458,7 @@ public sealed partial class LyricsView : UserControl
                     IsTextSelectionEnabled = false,
                     IsHitTestVisible = false
                 };
-                translationShadow = CreateShadowText(line.Translation!, _translationFontSize, FontWeights.Normal, 2, _brushShadowDrop);
-                translationShadow.Visibility = _showTranslation ? Visibility.Visible : Visibility.Collapsed;
+                translationShadows = CreateShadowStack(line.Translation!, _translationFontSize, FontWeights.Normal, _showTranslation, true);
             }
 
             StackPanel inner = new()
@@ -465,7 +475,14 @@ public sealed partial class LyricsView : UserControl
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                if (translationShadow is not null) translationLayer.Children.Add(translationShadow);
+                if (translationShadows is not null)
+                {
+                    for (int s = 0; s < translationShadows.Count; s++)
+                    {
+                        translationLayer.Children.Add(translationShadows[s]);
+                    }
+                }
+
                 translationLayer.Children.Add(translation);
                 inner.Children.Add(translationLayer);
             }
@@ -489,10 +506,9 @@ public sealed partial class LyricsView : UserControl
                 Root = root,
                 Content = lineContainer,
                 Text = text,
-                MainShadow = mainShadow,
-                MainShadowEdge = mainShadowEdge,
+                MainShadows = mainShadows,
                 TranslationText = translation,
-                TranslationShadow = translationShadow,
+                TranslationShadows = translationShadows,
                 Runs = runs,
                 Words = words,
                 IsEmpty = isEmpty
@@ -524,7 +540,35 @@ public sealed partial class LyricsView : UserControl
         }
     }
 
-    private static TextBlock CreateShadowText(string text, double fontSize, FontWeight weight, double offsetY, SolidColorBrush brush)
+    private List<TextBlock> CreateShadowStack(string text, double fontSize, FontWeight weight, bool visible, bool compact)
+    {
+        List<TextBlock> shadows = compact
+            ? [
+                CreateShadowText(text, fontSize, weight, -1.2, 0, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 1.2, 0, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 0, 0.6, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 0, 2.4, _brushShadowDrop)
+            ]
+            : [
+                CreateShadowText(text, fontSize, weight, -1.5, 0, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 1.5, 0, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 0, -1.7, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 0, 1.7, _brushShadowEdge),
+                CreateShadowText(text, fontSize, weight, 0, 3.4, _brushShadowDrop),
+                CreateShadowText(text, fontSize, weight, 0, 5.5, _brushShadowDrop)
+            ];
+        if (!visible)
+        {
+            for (int i = 0; i < shadows.Count; i++)
+            {
+                shadows[i].Visibility = Visibility.Collapsed;
+            }
+        }
+
+        return shadows;
+    }
+
+    private static TextBlock CreateShadowText(string text, double fontSize, FontWeight weight, double offsetX, double offsetY, SolidColorBrush brush)
     {
         TextBlock shadow = new()
         {
@@ -541,9 +585,9 @@ public sealed partial class LyricsView : UserControl
             Foreground = brush
         };
 
-        if (offsetY != 0)
+        if (offsetX != 0 || offsetY != 0)
         {
-            shadow.RenderTransform = new TranslateTransform { Y = offsetY };
+            shadow.RenderTransform = new TranslateTransform { X = offsetX, Y = offsetY };
         }
 
         return shadow;
@@ -662,12 +706,12 @@ public sealed partial class LyricsView : UserControl
     {
         return bucket switch
         {
-            0 => 1.14,
-            1 => 0.92,
-            2 => 0.87,
-            3 => 0.84,
-            4 => 0.82,
-            _ => 0.80
+            0 => 1.16,
+            1 => 0.94,
+            2 => 0.89,
+            3 => 0.86,
+            4 => 0.84,
+            _ => 0.82
         };
     }
 
@@ -676,11 +720,11 @@ public sealed partial class LyricsView : UserControl
         return bucket switch
         {
             0 => 1.0,
-            1 => 0.84,
-            2 => 0.66,
-            3 => 0.48,
-            4 => 0.34,
-            _ => 0.24
+            1 => 0.92,
+            2 => 0.78,
+            3 => 0.62,
+            4 => 0.48,
+            _ => 0.36
         };
     }
 
@@ -1505,10 +1549,9 @@ public sealed partial class LyricsView : UserControl
         public required StackPanel Root { get; init; }
         public required Grid Content { get; init; }
         public required TextBlock Text { get; init; }
-        public TextBlock? MainShadow { get; init; }
-        public TextBlock? MainShadowEdge { get; init; }
+        public IReadOnlyList<TextBlock>? MainShadows { get; init; }
         public TextBlock? TranslationText { get; init; }
-        public TextBlock? TranslationShadow { get; init; }
+        public IReadOnlyList<TextBlock>? TranslationShadows { get; init; }
         public required bool IsEmpty { get; init; }
         public Run[]? Runs { get; init; }
         public IReadOnlyList<LyricWord>? Words { get; init; }

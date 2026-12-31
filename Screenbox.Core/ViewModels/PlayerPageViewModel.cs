@@ -121,6 +121,11 @@ public sealed partial class PlayerPageViewModel : ObservableRecipient,
     public TimeSpan LyricPosition => MediaPlayer?.Position ?? TimeSpan.Zero;
 
     /// <summary>
+    /// Exposes player settings for quick lyrics controls on the player page.
+    /// </summary>
+    public PlayerSettingsContext PlayerSettings => _playerSettings;
+
+    /// <summary>
     /// True when the synchronized lyrics overlay should be shown in the full music player.
     /// </summary>
     public bool IsLyricsVisible => AudioOnly &&

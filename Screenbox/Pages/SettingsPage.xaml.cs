@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using Screenbox.Core.Helpers;
 using Screenbox.Core.ViewModels;
+using Screenbox.Services;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.UI.Xaml;
 using Windows.Globalization;
 using Windows.UI.Xaml.Controls;
@@ -58,6 +61,43 @@ public sealed partial class SettingsPage : Page
     private void ResetLyricsOffsetButton_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.PlayerSettings.LyricsOffsetMs = 0;
+    }
+
+    private void ResetDesktopLyricsRenderModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            DesktopLyricsService? service = Ioc.Default.GetService<DesktopLyricsService>();
+            service?.ResetRenderMode();
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("ResetRenderMode failed: " + ex);
+        }
+    }
+
+    private void CopyDesktopLyricsDiagnosticsButton_Click(object sender, RoutedEventArgs e)
+    {
+        string status;
+        try
+        {
+            DesktopLyricsService? service = Ioc.Default.GetService<DesktopLyricsService>();
+            status = service?.GetDiagnostics() ?? "DesktopLyricsService 未初始化";
+        }
+        catch (Exception ex)
+        {
+            status = "DesktopLyricsService 获取失败: " + ex.Message;
+        }
+
+        string log = DiagLog.ReadTail(80);
+        string hostLog = DesktopLyricsBridge.ReadHostLogTail(60);
+        string hostSection = string.IsNullOrEmpty(hostLog)
+            ? string.Empty
+            : $"{Environment.NewLine}--- desktop_lyrics_host.log tail ---{Environment.NewLine}{hostLog}";
+        DataPackage package = new();
+        package.SetText($"{status}{Environment.NewLine}--- diag.log tail ---{Environment.NewLine}{log}{hostSection}");
+        Clipboard.SetContent(package);
+        Clipboard.Flush();
     }
 
     private string GetOpacityLabel(int opacity)
