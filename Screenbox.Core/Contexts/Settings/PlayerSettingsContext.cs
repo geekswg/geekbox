@@ -20,10 +20,15 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     private const string LyricsFontSizeKey = "Player/Lyrics/FontSize";
     private const string ShowLyricsTranslationKey = "Player/Lyrics/ShowTranslation";
     private const string LyricsOffsetMsKey = "Player/Lyrics/OffsetMs";
+    private const string LyricsAnimationKey = "Player/Lyrics/Animation";
     private const string DesktopLyricsEnabledKey = "Player/DesktopLyrics/Enabled";
     private const string DesktopLyricsFontSizeKey = "Player/DesktopLyrics/FontSize";
     private const string DesktopLyricsBackgroundOpacityKey = "Player/DesktopLyrics/BackgroundOpacity";
+    private const string DesktopLyricsOpacityKey = "Player/DesktopLyrics/Opacity";
     private const string DesktopLyricsPositionKey = "Player/DesktopLyrics/Position";
+    private const string DesktopLyricsCustomXKey = "Player/DesktopLyrics/CustomX";
+    private const string DesktopLyricsCustomYKey = "Player/DesktopLyrics/CustomY";
+    private const string DesktopLyricsLockedKey = "Player/DesktopLyrics/Locked";
     private const string PersistentShowRemainingTimeKey = "Values/ShowRemainingTime";
     private const string RewindStepKey = "Player/RewindStep";
     private const string FastForwardStepKey = "Player/FastForwardStep";
@@ -95,6 +100,15 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
         set => Set(LyricsOffsetMsKey, Math.Clamp(value, -5000, 5000));
     }
 
+    /// <summary>
+    /// Line-switch animation style: 0 = flip, 1 = slide up, 2 = zoom, 3 = bounce, 4 = fade.
+    /// </summary>
+    public int LyricsAnimation
+    {
+        get => Get(LyricsAnimationKey, 0);
+        set => Set(LyricsAnimationKey, Math.Clamp(value, 0, 4));
+    }
+
     public bool DesktopLyricsEnabled
     {
         get => Get(DesktopLyricsEnabledKey, false);
@@ -104,20 +118,51 @@ public sealed partial class PlayerSettingsContext : SettingsContextBase<PlayerSe
     public int DesktopLyricsFontSize
     {
         get => Get(DesktopLyricsFontSizeKey, 34);
-        set => Set(DesktopLyricsFontSizeKey, value);
+        set => Set(DesktopLyricsFontSizeKey, Math.Clamp(value, 20, 56));
     }
 
     public int DesktopLyricsBackgroundOpacity
     {
         get => Get(DesktopLyricsBackgroundOpacityKey, 45);
-        set => Set(DesktopLyricsBackgroundOpacityKey, value);
+        set => Set(DesktopLyricsBackgroundOpacityKey, Math.Clamp(value, 0, 80));
     }
 
-    /// <summary>0 = bottom, 1 = top, 2 = center.</summary>
+    /// <summary>
+    /// Overall opacity of the desktop lyrics overlay in percent (20..100).
+    /// </summary>
+    public int DesktopLyricsOpacity
+    {
+        get => Get(DesktopLyricsOpacityKey, 100);
+        set => Set(DesktopLyricsOpacityKey, Math.Clamp(value, 20, 100));
+    }
+
+    /// <summary>
+    /// When true the desktop lyrics window is click-through and its position is fixed.
+    /// When false it can be dragged and resized directly with the mouse.
+    /// </summary>
+    public bool DesktopLyricsLocked
+    {
+        get => Get(DesktopLyricsLockedKey, true);
+        set => Set(DesktopLyricsLockedKey, value);
+    }
+
+    /// <summary>0 = bottom, 1 = top, 2 = center, 3 = custom position.</summary>
     public int DesktopLyricsPosition
     {
         get => Get(DesktopLyricsPositionKey, 0);
-        set => Set(DesktopLyricsPositionKey, value);
+        set => Set(DesktopLyricsPositionKey, Math.Clamp(value, 0, 3));
+    }
+
+    public int DesktopLyricsCustomX
+    {
+        get => Get(DesktopLyricsCustomXKey, -1);
+        set => Set(DesktopLyricsCustomXKey, value);
+    }
+
+    public int DesktopLyricsCustomY
+    {
+        get => Get(DesktopLyricsCustomYKey, -1);
+        set => Set(DesktopLyricsCustomYKey, value);
     }
 
     public bool ShowRemainingTime

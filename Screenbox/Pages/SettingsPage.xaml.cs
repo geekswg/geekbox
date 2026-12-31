@@ -60,6 +60,11 @@ public sealed partial class SettingsPage : Page
         ViewModel.PlayerSettings.LyricsOffsetMs = 0;
     }
 
+    private string GetOpacityLabel(int opacity)
+    {
+        return $"{opacity}%";
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

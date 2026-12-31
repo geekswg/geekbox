@@ -68,6 +68,7 @@ public sealed partial class LyricsView : UserControl
     private long _lastTickMs;
     private int _lyricsOffsetMs;
     private int _gapFadedIndex = -1;
+    private int _lineAnimation;
 
     private DispatcherQueueTimer? _timer;
     private Compositor? _compositor;
@@ -83,6 +84,8 @@ public sealed partial class LyricsView : UserControl
     private readonly SolidColorBrush _brushStatic = new();
     private readonly SolidColorBrush _brushTranslation = new();
     private readonly SolidColorBrush _brushTranslationActive = new();
+    private readonly SolidColorBrush _brushShadowDrop = new();
+    private readonly SolidColorBrush _brushShadowEdge = new();
     private readonly LinearGradientBrush _brushWipe = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     private GradientStop _wipeStop0 = new();
     private GradientStop _wipeStop1 = new();
@@ -116,7 +119,9 @@ public sealed partial class LyricsView : UserControl
         SizeChanged += OnSizeChanged;
         LayoutUpdated += OnLayoutUpdated;
         ActualThemeChanged += OnActualThemeChanged;
-        _lyricsOffsetMs = Ioc.Default.GetRequiredService<PlayerSettingsContext>().LyricsOffsetMs;
+        PlayerSettingsContext settings = Ioc.Default.GetRequiredService<PlayerSettingsContext>();
+        _lyricsOffsetMs = settings.LyricsOffsetMs;
+        _lineAnimation = settings.LyricsAnimation;
         RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityPropertyChanged);
         WeakReferenceMessenger.Default.Register<SettingChangedMessage<PlayerSettingsContext, bool>>(this, (_, m) =>
         {
@@ -135,6 +140,10 @@ public sealed partial class LyricsView : UserControl
             {
                 _lyricsOffsetMs = m.NewValue;
             }
+            else if (m.PropertyName is nameof(PlayerSettingsContext.LyricsAnimation))
+            {
+                _lineAnimation = Math.Clamp(m.NewValue, 0, 4);
+            }
         });
     }
 
@@ -150,11 +159,20 @@ public sealed partial class LyricsView : UserControl
         for (int i = 0; i < _lines.Count; i++)
         {
             LineVisual lv = _lines[i];
-            lv.Text.FontSize = _isStatic ? Math.Min(_baseFontSize, 22) : _baseFontSize;
+            double mainSize = _isStatic ? Math.Min(_baseFontSize, 22) : _baseFontSize;
+            lv.Text.FontSize = mainSize;
+            if (lv.MainShadowEdge is not null) lv.MainShadowEdge.FontSize = mainSize;
+            if (lv.MainShadow is not null) lv.MainShadow.FontSize = mainSize;
             if (lv.TranslationText is not null)
             {
                 lv.TranslationText.FontSize = _translationFontSize;
                 lv.TranslationText.Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (lv.TranslationShadow is not null)
+            {
+                lv.TranslationShadow.FontSize = _translationFontSize;
+                lv.TranslationShadow.Visibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 
@@ -203,18 +221,22 @@ public sealed partial class LyricsView : UserControl
     private void ApplyPalette()
     {
         // Lyrics float directly on the player's own blurred artwork / dark background with
-        // no scrim, border or capsule of their own, so the palette stays in the "on-media"
-        // dark style regardless of the app theme.
-        _accent1 = Color.FromArgb(0xFF, 0x5F, 0xD8, 0xFF);
-        _accent2 = Color.FromArgb(0xFF, 0xA7, 0x8B, 0xFF);
+        // no scrim, border or capsule of their own. Readability comes from brighter type plus
+        // layered dark shadows behind every glyph, so lines stay crisp on both bright and dark
+        // artwork without boxing the lyrics in.
+        _accent1 = Color.FromArgb(0xFF, 0x6F, 0xE0, 0xFF);
+        _accent2 = Color.FromArgb(0xFF, 0xB1, 0x93, 0xFF);
 
-        _brushStatic.Color = Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF);
-        _brushUnsung.Color = Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF);
-        _brushUpcoming.Color = Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF);
-        _brushPast.Color = Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF);
+        _brushShadowDrop.Color = Color.FromArgb(0xA6, 0x04, 0x08, 0x16);
+        _brushShadowEdge.Color = Color.FromArgb(0x5C, 0x04, 0x08, 0x16);
 
-        _brushTranslation.Color = Color.FromArgb(0xA8, 0xFF, 0xFF, 0xFF);
-        _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.62);
+        _brushStatic.Color = Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+        _brushUnsung.Color = Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+        _brushUpcoming.Color = Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF);
+        _brushPast.Color = Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF);
+
+        _brushTranslation.Color = Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF);
+        _brushTranslationActive.Color = BlendColor(_accent1, Colors.White, 0.55);
 
         SetStop(_brushWipe, 0, 0, _accent1);
         SetStop(_brushWipe, 1, 0, _accent1);
@@ -377,6 +399,7 @@ public sealed partial class LyricsView : UserControl
                 tokens = TokenizeLine(isEmpty ? "\u266A" : line.Text);
             }
 
+            string mainText = isEmpty ? "\u266A" : line.Text;
             if (tokens is not null)
             {
                 runs = new Run[tokens.Length];
@@ -389,10 +412,25 @@ public sealed partial class LyricsView : UserControl
             }
             else
             {
-                text.Text = isEmpty ? "\u266A" : line.Text;
+                text.Text = mainText;
             }
 
+            // Layered dark shadows sit behind every glyph: a soft drop shadow plus a tight
+            // contrast edge. They keep the lyrics legible on bright artwork without putting
+            // any box or scrim around the control.
+            TextBlock mainShadowEdge = CreateShadowText(mainText, text.FontSize, FontWeights.SemiBold, 0, _brushShadowEdge);
+            TextBlock mainShadow = CreateShadowText(mainText, text.FontSize, FontWeights.SemiBold, 2, _brushShadowDrop);
+            Grid mainLayer = new()
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            mainLayer.Children.Add(mainShadowEdge);
+            mainLayer.Children.Add(mainShadow);
+            mainLayer.Children.Add(text);
+
             TextBlock? translation = null;
+            TextBlock? translationShadow = null;
             if (hasTranslation)
             {
                 translation = new TextBlock
@@ -407,9 +445,10 @@ public sealed partial class LyricsView : UserControl
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     IsTextSelectionEnabled = false,
-                    IsHitTestVisible = false,
-                    Margin = new Thickness(0, 1, 0, 0)
+                    IsHitTestVisible = false
                 };
+                translationShadow = CreateShadowText(line.Translation!, _translationFontSize, FontWeights.Normal, 2, _brushShadowDrop);
+                translationShadow.Visibility = _showTranslation ? Visibility.Visible : Visibility.Collapsed;
             }
 
             StackPanel inner = new()
@@ -418,10 +457,17 @@ public sealed partial class LyricsView : UserControl
                 Padding = new Thickness(20, 6, 20, 6),
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            inner.Children.Add(text);
+            inner.Children.Add(mainLayer);
             if (translation is not null)
             {
-                inner.Children.Add(translation);
+                Grid translationLayer = new()
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                if (translationShadow is not null) translationLayer.Children.Add(translationShadow);
+                translationLayer.Children.Add(translation);
+                inner.Children.Add(translationLayer);
             }
 
             Grid lineContainer = new()
@@ -441,8 +487,12 @@ public sealed partial class LyricsView : UserControl
             {
                 Line = line,
                 Root = root,
+                Content = lineContainer,
                 Text = text,
+                MainShadow = mainShadow,
+                MainShadowEdge = mainShadowEdge,
                 TranslationText = translation,
+                TranslationShadow = translationShadow,
                 Runs = runs,
                 Words = words,
                 IsEmpty = isEmpty
@@ -472,6 +522,31 @@ public sealed partial class LyricsView : UserControl
             _lines.Add(lv);
             _host.Children.Add(root);
         }
+    }
+
+    private static TextBlock CreateShadowText(string text, double fontSize, FontWeight weight, double offsetY, SolidColorBrush brush)
+    {
+        TextBlock shadow = new()
+        {
+            Text = text,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = fontSize,
+            FontWeight = weight,
+            MaxWidth = LineMaxWidth,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsTextSelectionEnabled = false,
+            IsHitTestVisible = false,
+            Foreground = brush
+        };
+
+        if (offsetY != 0)
+        {
+            shadow.RenderTransform = new TranslateTransform { Y = offsetY };
+        }
+
+        return shadow;
     }
 
     private static void BuildTokenMetrics(LineVisual lv)
@@ -588,11 +663,11 @@ public sealed partial class LyricsView : UserControl
         return bucket switch
         {
             0 => 1.14,
-            1 => 0.90,
-            2 => 0.85,
-            3 => 0.82,
-            4 => 0.80,
-            _ => 0.78
+            1 => 0.92,
+            2 => 0.87,
+            3 => 0.84,
+            4 => 0.82,
+            _ => 0.80
         };
     }
 
@@ -601,11 +676,11 @@ public sealed partial class LyricsView : UserControl
         return bucket switch
         {
             0 => 1.0,
-            1 => 0.72,
-            2 => 0.50,
-            3 => 0.30,
-            4 => 0.16,
-            _ => 0.07
+            1 => 0.84,
+            2 => 0.66,
+            3 => 0.48,
+            4 => 0.34,
+            _ => 0.24
         };
     }
 
@@ -648,11 +723,21 @@ public sealed partial class LyricsView : UserControl
 
     private void UpdateVisualCenter(LineVisual lv)
     {
-        if (lv.RootVisual is null) return;
-        lv.RootVisual.CenterPoint = new Vector3(
-            (float)(lv.Root.ActualWidth / 2),
-            (float)(lv.Root.ActualHeight / 2),
-            0);
+        if (lv.RootVisual is not null)
+        {
+            lv.RootVisual.CenterPoint = new Vector3(
+                (float)(lv.Root.ActualWidth / 2),
+                (float)(lv.Root.ActualHeight / 2),
+                0);
+        }
+
+        if (lv.ContentVisual is not null && lv.Content.ActualWidth > 0)
+        {
+            lv.ContentVisual.CenterPoint = new Vector3(
+                (float)(lv.Content.ActualWidth / 2),
+                (float)(lv.Content.ActualHeight / 2),
+                0);
+        }
     }
 
     private void OnLayoutUpdated(object? sender, object e)
@@ -707,6 +792,12 @@ public sealed partial class LyricsView : UserControl
             {
                 lv.RootVisual = ElementCompositionPreview.GetElementVisual(lv.Root);
             }
+
+            if (lv.ContentVisual is null)
+            {
+                ElementCompositionPreview.SetIsTranslationEnabled(lv.Content, true);
+                lv.ContentVisual = ElementCompositionPreview.GetElementVisual(lv.Content);
+            }
         }
 
         return true;
@@ -719,6 +810,16 @@ public sealed partial class LyricsView : UserControl
         lv.RootVisual ??= ElementCompositionPreview.GetElementVisual(lv.Root);
         UpdateVisualCenter(lv);
         return lv.RootVisual;
+    }
+
+    private Visual? EnsureContentVisual(LineVisual lv)
+    {
+        if (lv.ContentVisual is not null) return lv.ContentVisual;
+        if (!EnsureComposition()) return null;
+        ElementCompositionPreview.SetIsTranslationEnabled(lv.Content, true);
+        lv.ContentVisual ??= ElementCompositionPreview.GetElementVisual(lv.Content);
+        UpdateVisualCenter(lv);
+        return lv.ContentVisual;
     }
 
     private void ScrollToActive(bool animate)
@@ -782,6 +883,136 @@ public sealed partial class LyricsView : UserControl
         opacityAnimation.InsertKeyFrame(1f, 1f, _easeSmooth);
         opacityAnimation.Duration = TimeSpan.FromMilliseconds(420);
         _wrapperVisual.StartAnimation("Opacity", opacityAnimation);
+    }
+
+    /// <summary>
+    /// Plays the user-selected line-switch animation on the inner content visual so it never
+    /// conflicts with the bucket Scale/Opacity animations running on the outer line visual.
+    /// Animation styles: 0 = flip, 1 = slide up, 2 = zoom, 3 = bounce, 4 = fade.
+    /// </summary>
+    private void PlayLineTransition(LineVisual lv)
+    {
+        if (_isStatic || !EnsureComposition() || _compositor is null) return;
+        Visual? visual = EnsureContentVisual(lv);
+        if (visual is null || lv.Content.ActualWidth <= 0) return;
+
+        UpdateVisualCenter(lv);
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Scale");
+        visual.StopAnimation("Translation.Y");
+        visual.StopAnimation("RotationAngleInDegrees");
+        visual.RotationAxis = new Vector3(1f, 0f, 0f);
+        visual.Opacity = 1f;
+        visual.Scale = Vector3.One;
+        visual.RotationAngleInDegrees = 0f;
+        // The XAML translation is the base value the composition channel is added onto; it must
+        // stay at zero so every new transition starts from a clean state.
+        lv.Content.Translation = Vector3.Zero;
+
+        switch (_lineAnimation)
+        {
+            case 1:
+                PlaySlideTransition(visual);
+                break;
+            case 2:
+                PlayZoomTransition(visual);
+                break;
+            case 3:
+                PlayBounceTransition(visual);
+                break;
+            case 4:
+                PlayFadeTransition(visual);
+                break;
+            default:
+                PlayFlipTransition(visual);
+                break;
+        }
+    }
+
+    private void PlayFlipTransition(Visual visual)
+    {
+        ScalarKeyFrameAnimation rotation = _compositor!.CreateScalarKeyFrameAnimation();
+        rotation.InsertKeyFrame(0f, 82f);
+        rotation.InsertKeyFrame(0.58f, -7f, _easeSmooth);
+        rotation.InsertKeyFrame(1f, 0f, _easeSmooth);
+        rotation.Duration = TimeSpan.FromMilliseconds(560);
+        visual.StartAnimation("RotationAngleInDegrees", rotation);
+
+        ScalarKeyFrameAnimation opacity = _compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0f, 0.1f);
+        opacity.InsertKeyFrame(1f, 1f, _easeSmooth);
+        opacity.Duration = TimeSpan.FromMilliseconds(300);
+        visual.StartAnimation("Opacity", opacity);
+
+        ScalarKeyFrameAnimation lift = _compositor.CreateScalarKeyFrameAnimation();
+        lift.InsertKeyFrame(0f, 14f);
+        lift.InsertKeyFrame(1f, 0f, _easeSmooth);
+        lift.Duration = TimeSpan.FromMilliseconds(420);
+        visual.StartAnimation("Translation.Y", lift);
+    }
+
+    private void PlaySlideTransition(Visual visual)
+    {
+        ScalarKeyFrameAnimation slide = _compositor!.CreateScalarKeyFrameAnimation();
+        slide.InsertKeyFrame(0f, 30f);
+        slide.InsertKeyFrame(1f, 0f, _easeSmooth);
+        slide.Duration = TimeSpan.FromMilliseconds(460);
+        visual.StartAnimation("Translation.Y", slide);
+
+        ScalarKeyFrameAnimation opacity = _compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0f, 0f);
+        opacity.InsertKeyFrame(1f, 1f, _easeSmooth);
+        opacity.Duration = TimeSpan.FromMilliseconds(260);
+        visual.StartAnimation("Opacity", opacity);
+    }
+
+    private void PlayZoomTransition(Visual visual)
+    {
+        Vector3KeyFrameAnimation zoom = _compositor!.CreateVector3KeyFrameAnimation();
+        zoom.InsertKeyFrame(0f, ScaleVector(0.78));
+        zoom.InsertKeyFrame(0.62f, ScaleVector(1.06), _easeSmooth);
+        zoom.InsertKeyFrame(1f, Vector3.One, _easeSmooth);
+        zoom.Duration = TimeSpan.FromMilliseconds(520);
+        visual.StartAnimation("Scale", zoom);
+
+        ScalarKeyFrameAnimation opacity = _compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0f, 0f);
+        opacity.InsertKeyFrame(1f, 1f, _easeSmooth);
+        opacity.Duration = TimeSpan.FromMilliseconds(220);
+        visual.StartAnimation("Opacity", opacity);
+    }
+
+    private void PlayBounceTransition(Visual visual)
+    {
+        ScalarKeyFrameAnimation bounce = _compositor!.CreateScalarKeyFrameAnimation();
+        bounce.InsertKeyFrame(0f, 38f);
+        bounce.InsertKeyFrame(0.45f, -9f, _easeSmooth);
+        bounce.InsertKeyFrame(0.68f, 5f, _easeSmooth);
+        bounce.InsertKeyFrame(0.84f, -2f, _easeSmooth);
+        bounce.InsertKeyFrame(1f, 0f, _easeSmooth);
+        bounce.Duration = TimeSpan.FromMilliseconds(680);
+        visual.StartAnimation("Translation.Y", bounce);
+
+        ScalarKeyFrameAnimation opacity = _compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0f, 0f);
+        opacity.InsertKeyFrame(1f, 1f, _easeSmooth);
+        opacity.Duration = TimeSpan.FromMilliseconds(180);
+        visual.StartAnimation("Opacity", opacity);
+    }
+
+    private void PlayFadeTransition(Visual visual)
+    {
+        ScalarKeyFrameAnimation opacity = _compositor!.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0f, 0f);
+        opacity.InsertKeyFrame(1f, 1f, _easeSmooth);
+        opacity.Duration = TimeSpan.FromMilliseconds(380);
+        visual.StartAnimation("Opacity", opacity);
+
+        Vector3KeyFrameAnimation scale = _compositor.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0f, ScaleVector(0.94));
+        scale.InsertKeyFrame(1f, Vector3.One, _easeSmooth);
+        scale.Duration = TimeSpan.FromMilliseconds(420);
+        visual.StartAnimation("Scale", scale);
     }
 
     #endregion
@@ -890,6 +1121,10 @@ public sealed partial class LyricsView : UserControl
         {
             LineVisual newView = _lines[newIndex];
             ApplyActiveHighlight(newView);
+            if (animate)
+            {
+                PlayLineTransition(newView);
+            }
         }
 
         UpdateBuckets(newIndex, animate);
@@ -1268,8 +1503,12 @@ public sealed partial class LyricsView : UserControl
     {
         public required LyricLine Line { get; init; }
         public required StackPanel Root { get; init; }
+        public required Grid Content { get; init; }
         public required TextBlock Text { get; init; }
+        public TextBlock? MainShadow { get; init; }
+        public TextBlock? MainShadowEdge { get; init; }
         public TextBlock? TranslationText { get; init; }
+        public TextBlock? TranslationShadow { get; init; }
         public required bool IsEmpty { get; init; }
         public Run[]? Runs { get; init; }
         public IReadOnlyList<LyricWord>? Words { get; init; }
@@ -1277,6 +1516,7 @@ public sealed partial class LyricsView : UserControl
         public double[]? TokenCum { get; set; }
         public SolidColorBrush[]? RunBrushes { get; set; }
         public Visual? RootVisual { get; set; }
+        public Visual? ContentVisual { get; set; }
         public int Bucket { get; set; } = -1;
         public int TokenIndex { get; set; } = -1;
         public double CenterY { get; set; }

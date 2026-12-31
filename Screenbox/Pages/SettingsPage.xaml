@@ -537,19 +537,25 @@
                                 ItemsSource="{x:Bind ViewModel.LyricsFontSizeOptions, Mode=OneWay}"
                                 SelectedItem="{x:Bind ViewModel.PlayerSettings.LyricsFontSize, Mode=TwoWay}" />
                         </ctc:SettingsCard>
+                        <ctc:SettingsCard Description="播放页切换歌词时的进场动画（翻转 / 上滑 / 缩放 / 弹跳 / 淡入），桌面歌词同步平滑淡入上滑" Header="歌词切换动画">
+                            <ComboBox
+                                MinWidth="120"
+                                ItemsSource="{x:Bind ViewModel.LyricsAnimationOptions, Mode=OneWay}"
+                                SelectedIndex="{x:Bind ViewModel.PlayerSettings.LyricsAnimation, Mode=TwoWay}" />
+                        </ctc:SettingsCard>
                         <ctc:SettingsCard Header="显示翻译歌词">
                             <ToggleSwitch IsOn="{x:Bind ViewModel.PlayerSettings.ShowLyricsTranslation, Mode=TwoWay}" />
                         </ctc:SettingsCard>
-                        <ctc:SettingsCard Description="在桌面上始终置顶显示当前歌词，不遮挡鼠标操作" Header="桌面歌词">
+                        <ctc:SettingsCard Description="在桌面上始终置顶显示当前歌词；关闭锁定后可直接拖动调整位置与大小" Header="桌面歌词">
                             <ToggleSwitch IsOn="{x:Bind ViewModel.PlayerSettings.DesktopLyricsEnabled, Mode=TwoWay}" />
                         </ctc:SettingsCard>
-                        <ctc:SettingsCard Header="桌面歌词字号">
+                        <ctc:SettingsCard Description="也可在未锁定时拖动右下角或使用滚轮直接调整" Header="桌面歌词字号">
                             <ComboBox
                                 MinWidth="120"
                                 ItemsSource="{x:Bind ViewModel.DesktopLyricsFontSizeOptions, Mode=OneWay}"
                                 SelectedItem="{x:Bind ViewModel.PlayerSettings.DesktopLyricsFontSize, Mode=TwoWay}" />
                         </ctc:SettingsCard>
-                        <ctc:SettingsCard Header="桌面歌词背景透明度">
+                        <ctc:SettingsCard Header="桌面歌词背景不透明度">
                             <Slider
                                 MinWidth="180"
                                 Maximum="80"
@@ -557,11 +563,32 @@
                                 StepFrequency="5"
                                 Value="{x:Bind ViewModel.PlayerSettings.DesktopLyricsBackgroundOpacity, Mode=TwoWay}" />
                         </ctc:SettingsCard>
+                        <ctc:SettingsCard Description="调整整个桌面歌词（文字与背景）的显示透明度" Header="桌面歌词不透明度">
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Slider
+                                    MinWidth="180"
+                                    Maximum="100"
+                                    Minimum="20"
+                                    StepFrequency="5"
+                                    Value="{x:Bind ViewModel.PlayerSettings.DesktopLyricsOpacity, Mode=TwoWay}" />
+                                <TextBlock
+                                    MinWidth="44"
+                                    VerticalAlignment="Center"
+                                    Text="{x:Bind GetOpacityLabel(ViewModel.PlayerSettings.DesktopLyricsOpacity), Mode=OneWay}" />
+                            </StackPanel>
+                        </ctc:SettingsCard>
+                        <ctc:SettingsCard Description="锁定后鼠标可穿透歌词点击下方内容；关闭后可直接拖动歌词移动位置、拖动右下角或滚轮调整大小" Header="锁定桌面歌词">
+                            <ToggleSwitch IsOn="{x:Bind ViewModel.PlayerSettings.DesktopLyricsLocked, Mode=TwoWay}" />
+                        </ctc:SettingsCard>
                         <ctc:SettingsCard Header="桌面歌词位置">
-                            <ComboBox MinWidth="120" SelectedIndex="{x:Bind ViewModel.PlayerSettings.DesktopLyricsPosition, Mode=TwoWay}">
+                            <ComboBox MinWidth="160" SelectedIndex="{x:Bind ViewModel.PlayerSettings.DesktopLyricsPosition, Mode=TwoWay}">
                                 <ComboBoxItem Content="底部" />
                                 <ComboBoxItem Content="顶部" />
                                 <ComboBoxItem Content="居中" />
+                                <ComboBoxItem Content="自定义（拖动后自动切换）" />
                             </ComboBox>
                         </ctc:SettingsCard>
                     </ctc:SettingsExpander.Items>

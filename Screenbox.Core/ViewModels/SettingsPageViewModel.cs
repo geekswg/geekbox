@@ -54,6 +54,8 @@ public sealed partial class SettingsPageViewModel : ObservableRecipient
 
     public IReadOnlyList<int> LyricsFontSizeOptions { get; } = new[] { 20, 24, 28, 32, 36, 40 };
 
+    public IReadOnlyList<string> LyricsAnimationOptions { get; } = new[] { "翻转", "上滑", "缩放", "弹跳", "淡入" };
+
     public IReadOnlyList<int> DesktopLyricsFontSizeOptions { get; } = new[] { 24, 28, 32, 36, 42, 48 };
 
     public IReadOnlyList<PlaybackActionKind> GestureOptions { get; } = Enum.GetValues<PlaybackActionKind>();
